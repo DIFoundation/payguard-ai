@@ -2,44 +2,46 @@
 
 ## Threat model
 
-PayGuard protects against **payment-detail tampering** and **recipient deception** for
-stablecoin transfers. It does not (and cannot) prove legal identity or off-chain legitimacy.
+PayGuard protects against **payment-detail tampering**, **recipient deception**, **replay**, and
+**over-powered or hijacked AI agents** for stablecoin payments. It does not prove legal identity or off-chain
+legitimacy.
 
-## Controls
+| Threat | Control |
+|---|---|
+| Invoice or request edited after the recipient signed it | EIP-712 signature over every field, re-verified **on-chain** by `settle` |
+| Request replayed, or paid twice | Single-use nonce per recipient. Recipients can `cancelRequest` |
+| Request reused on another chain or another deployment | Domain binds `chainId` and `verifyingContract`; `chainId` is also in the message |
+| Request paid by the wrong party | Optional `payer` binding, enforced on-chain |
+| Prompt-injected or compromised agent redirects funds | Agent can only submit requests the recipient signed. Redirecting invalidates the signature |
+| Agent overspends or runs forever | Per-payment cap, rolling 24h cap, expiry (max 30 days), instant `revokeAgent`, exact-amount allowance ceiling |
+| Agent pays an unknown recipient | Optional registered-recipients-only policy |
+| Fee-on-transfer or odd tokens | Recipient balance delta must equal the amount, otherwise revert |
+| Reentrancy | `ReentrancyGuard`, nonce consumed before the token call |
+| Declaring success from a transaction hash | Success requires a successful receipt **and** a matching on-chain event |
+| Dangerous standing allowances | Only the exact amount is approved, and only if the current allowance is lower |
+| Frontend and contract disagreeing on the signed message | Tests pin both to the same EIP-712 digest. The app also compares the contract's digest before sending |
+| Secrets leaking to the browser | `GEMINI_API_KEY` is server-only. The assistant has no signing or payment capability |
 
-### Cryptographic integrity
-- EIP-712 typed-data signatures bind every protected payment field.
-- Signer recovery must equal the stated recipient; any field change invalidates the digest.
-- Random per-request nonce + expiry bound replay windows.
-- Tampered/altered requests surface as `SIGNATURE_MISMATCH` /
-  `PAYMENT_DETAILS_MISMATCH` → `DO_NOT_PROCEED` (cannot be overridden by positive signals).
+## What the contracts do not do
 
-### Fund safety
-- Payments are plain `tUSD8.transfer()` calls — the user sees the exact calldata in their wallet.
-- No token approvals, no allowances, no custom payment router.
-- PayGuard never custodies keys; signing happens in the user's wallet (AppKit/injected).
-- Completion requires an actual transaction receipt — never just a broadcast hash.
+- They hold no funds, and have no owner, admin, pause, or upgrade path.
+- They never move tokens without the payer's allowance **and** the recipient's signature.
+- An agent can never call `approve` for anyone.
 
-### Data handling
-- localStorage holds only non-sensitive drafts/history; it is never treated as evidence —
-  registration, contract code, and balances are always re-read from chain.
-- No private keys, seed phrases, or credentials stored or transmitted.
-- `GEMINI_API_KEY` exists only server-side; AI endpoint cannot sign or move funds.
+## Honest limitations
 
-### Contract
-- `PayGuardRegistry` holds no funds, has no admin role, no arbitrary calls.
-- Only `msg.sender` can register/revoke; inputs validated; events emitted.
+- **Unaudited.** The contracts have unit, fuzz and invariant tests and a live smoke test, but no
+  independent audit. Do not use with real funds.
+- A valid signature proves wallet control and agreement at signing time, not who is behind the wallet.
+- Registry registration is opt-in evidence only. Unregistered does not mean malicious.
+- The 24h cap is a fixed window, so adjacent windows could total up to 2x the cap around the boundary.
+- The demo agent's key lives in browser memory for presentation only. A production agent runs as its own service.
+- An agent can be wrong about *what* to pay. The controls bound the damage (caps, expiry, signed requests only)
+  but do not judge whether an invoice is a good idea.
+- The UI recovers a plain ECDSA signer; the contract also supports ERC-1271 recipients.
+- Allowance can still be consumed by a human `settle` call. It is a ceiling for exposure, not a rule for the agent.
+- Signatures are ECDSA. No post-quantum security is claimed.
 
-### Honest reporting
-- Unregistered ≠ malicious; missing info ≠ negative evidence (reported as unknown/info).
-- Every risk finding includes code, severity, explanation, evidence source, and action.
-- Statuses explain their own limitations in the UI.
+## Reporting
 
-## Known limitations
-
-- **Unaudited.** Hackathon project; do not use with real funds.
-- Signature proves wallet control at signing time — not that the person behind the wallet is
-  who they claim, nor that off-chain obligations will be honored.
-- Registry registration is opt-in evidence only.
-- Contract-address detection is heuristic (`eth_getCode`); it flags, not condemns.
-- AI explanations are advisory; the deterministic engine is the risk authority.
+This is a hackathon project. Open an issue on the repository for any concern.

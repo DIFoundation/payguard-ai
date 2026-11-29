@@ -1,5 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { QDAY, TUSD8, REGISTRY_ADDRESS } from "@/constants/app";
+import { QDAY, TUSD8, REGISTRY_ADDRESS, SETTLEMENT_ADDRESS } from "@/constants/app";
 
 export const metadata = { title: "Documentation — PayGuard AI" };
 
@@ -12,7 +12,8 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
         <li><code>pnpm install && pnpm dev</code> — open http://localhost:3000.</li>
         <li>Connect a wallet on {QDAY.name}, get testnet tQDAY for gas, and tUSD8 for payments.</li>
         <li>As a recipient: open <strong>Create Request</strong>, sign a payment request, share the JSON.</li>
-        <li>As a payer: open <strong>New Payment</strong>, paste the JSON, review verification + risk, authorize the transfer.</li>
+        <li>As a payer: open <strong>New Payment</strong>, paste the JSON, review verification + risk, then approve the exact amount and settle.</li>
+        <li>For agents: open <strong>Agent</strong>, grant a permission with caps and an expiry, and let the agent pay signed requests. Revoke any time.</li>
       </ol>
     ),
   },
@@ -23,6 +24,7 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
         <li>Chain: {QDAY.name} (ID {QDAY.chainId}) — RPC {QDAY.rpcUrl}</li>
         <li>Explorer: {QDAY.explorerUrl}</li>
         <li>Payment token: {TUSD8.symbol} at <code>{TUSD8.address}</code> ({TUSD8.decimals} decimals)</li>
+        <li>Settlement: {SETTLEMENT_ADDRESS || "not configured — see .env.example"}</li>
         <li>Registry: {REGISTRY_ADDRESS || "not configured — see .env.example"}</li>
       </ul>
     ),
@@ -31,10 +33,10 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
     title: "Verified payment requests (EIP-712)",
     body: (
       <p>
-        Domain: <code>PayGuard / 1 / chainId</code>. Type <code>PaymentRequest</code> binds{" "}
+        Domain: <code>PayGuard / 1 / chainId / verifyingContract</code>. Type <code>PaymentRequest</code> binds{" "}
         <code>recipient, payer, chainId, token, amount, reference, purpose, expiresAt, nonce</code>.
         Amounts are uint256 base units. The signature is produced by the recipient&apos;s wallet via{" "}
-        <code>eth_signTypedData_v4</code> and verified by recovering the signer — no server involved.
+        <code>eth_signTypedData_v4</code> and verified by recovering the signer in the browser, then verified again on-chain by <code>PayGuardSettlement</code> when the payment settles.
       </p>
     ),
   },
@@ -61,13 +63,25 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
     ),
   },
   {
+    title: "Agent mode",
+    body: (
+      <p>
+        An owner grants an agent a policy in <code>PayGuardSettlement</code>: one token, a per-payment cap, a
+        rolling 24-hour cap, an expiry of at most 30 days, and optionally registered recipients only. The agent
+        calls <code>settleAsAgent</code> and can only pay requests the recipient signed, so altering the recipient
+        or amount invalidates the signature. Above its cap the agent must ask the owner. <code>revokeAgent</code>{" "}
+        takes effect immediately. The token allowance you set is only a ceiling; the policy is the real control.
+      </p>
+    ),
+  },
+  {
     title: "Security notes",
     body: (
       <ul className="list-disc space-y-1 pl-5">
         <li>All amounts use integer base units; no floating-point math.</li>
-        <li>Payments are plain ERC-20 <code>transfer</code> calls signed by the user&apos;s wallet.</li>
+        <li>Protected payments approve only the exact amount and settle through <code>PayGuardSettlement</code>; a payment is complete only after a successful receipt and a matching on-chain event.</li>
         <li>No private keys, seeds, or credentials are stored; localStorage holds only non-sensitive drafts/history.</li>
-        <li>The registry contract holds no funds and has no admin functions.</li>
+        <li>Neither contract holds funds, and neither has an admin, pause or upgrade path.</li>
         <li>This project is unaudited testnet software — do not use with real funds.</li>
       </ul>
     ),

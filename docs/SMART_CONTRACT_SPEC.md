@@ -1,65 +1,92 @@
-# Smart Contract Specification — PayGuardRegistry
+# Smart Contract Specification
 
-**File:** `contracts/src/PayGuardRegistry.sol`
-**Language:** Solidity ^0.8.24 (no external dependencies)
-**Purpose:** Minimal on-chain registry of wallets that opted in to be PayGuard recipients.
+Solidity `0.8.28`, EVM target `paris`, OpenZeppelin Contracts `v5.1.0`. Built and tested with Foundry.
+Neither contract holds funds, has an owner or admin role, or is upgradeable.
 
-## Design constraints
+Deployed addresses: see `docs/DEPLOYED.md`.
 
-- Holds **no funds**, performs **no token transfers**, has **no admin role**.
-- Registration proves only that `msg.sender` registered that address with PayGuard —
-  it is **not** legal identity verification.
-- Only the wallet owner can register or revoke **their own** address (enforced by `msg.sender`).
+---
 
-## Storage
+## PayGuardSettlement
 
-```solidity
-struct Recipient {
-    address wallet;
-    bytes32 profileHash;   // hash of off-chain profile metadata
-    uint256 registeredAt;
-    bool active;
-}
-mapping(address => Recipient) private _recipients;
-```
+`contracts/src/PayGuardSettlement.sol`
 
-No PII is stored on-chain; `profileHash` commits to off-chain metadata.
+Settles an ERC-20 payment **only** against a payment request the *recipient* signed with EIP-712. Changing any
+signed field invalidates the signature, so the transfer reverts on-chain.
 
-## Functions
+### EIP-712
+
+- Domain: `name = "PayGuard"`, `version = "1"`, `chainId`, `verifyingContract = this`.
+- Type: `PaymentRequest(address recipient,address payer,uint256 chainId,address token,uint256 amount,string reference,string purpose,uint256 expiresAt,bytes32 nonce)`.
+- `payer == address(0)` means any payer. `reference` and `purpose` are hashed per EIP-712 (`keccak256(bytes(str))`).
+- `reference` is a reserved word in Solidity, so the struct member is `paymentRef`. The signed type string still says `reference`.
+- Signatures are checked with OpenZeppelin `SignatureChecker`, so both EOA (ECDSA) and smart-contract (ERC-1271) recipients work.
+
+### Functions
+
+| Function | Who | Behavior |
+|---|---|---|
+| `settle(request, signature)` | payer | Verifies the request with `msg.sender` as payer, then `transferFrom(payer, recipient, amount)` |
+| `settleAsAgent(owner, request, signature)` | agent | Applies the owner's policy, then the same verification with `owner` as payer |
+| `setPolicy(agent, token, perTxCap, dailyCap, expiry, registeredOnly)` | owner | Grants or replaces an agent permission. Bounds: non-zero agent (not self) and token, `0 < perTxCap <= dailyCap`, `now < expiry <= now + 30 days` |
+| `revokeAgent(agent)` | owner | Deletes the policy and usage. Takes effect in the same block |
+| `cancelRequest(nonce)` | recipient | Burns the caller's own nonce so an unpaid request can never be paid |
+| `checkRequest(request, signature, payer)` | anyone (view) | Same checks as `settle`, returns a `Status` instead of reverting |
+| `hashRequest(request)` | anyone (view) | The EIP-712 digest |
+| `isPaid(requestHash)` | anyone (view) | Whether a receipt exists |
+
+### Checks, in order
+
+`settleAsAgent`: active policy → not expired → token allowed → `amount <= perTxCap` → registered recipient
+(if required) → request checks → rolling 24h cap.
+
+Request checks (shared): non-zero recipient and token, non-zero amount, recipient is not the payer → chain matches
+`block.chainid` → not expired → payer matches (if bound) → nonce unused → valid recipient signature.
+
+### Safety properties
+
+- **Replay protection:** nonces are consumed per recipient, before the token call (checks-effects-interactions) and under `ReentrancyGuard`.
+- **Exact accounting:** the recipient's balance change must equal `amount`, otherwise `TransferAmountMismatch` (blocks fee-on-transfer tokens).
+- **Least privilege:** an agent can only pay requests the recipient already signed, only one token, only within caps, only until expiry. An agent can never approve tokens.
+- **Allowance is a ceiling:** the owner's ERC-20 allowance bounds total exposure. The policy is the real control.
+- **Rolling window:** the 24h cap is a fixed window starting at the first spend. Adjacent windows could allow up to 2x the cap around a boundary.
+
+### Events and errors
+
+Events: `PaymentSettled(requestHash, recipient, payer, agent, token, amount, paymentRef)`,
+`RequestCancelled`, `PolicySet`, `PolicyRevoked`.
+
+Errors: `RequestExpired`, `WrongChain`, `WrongPayer`, `InvalidRequest`, `NonceAlreadyUsed`,
+`InvalidSignature`, `TransferAmountMismatch`, `NoActivePolicy`, `PolicyExpired`, `TokenNotAllowed`,
+`ExceedsPerTxCap`, `ExceedsDailyCap`, `RecipientNotRegistered`, `InvalidPolicy`.
+
+---
+
+## PayGuardRegistry
+
+`contracts/src/PayGuardRegistry.sol`. A minimal opt-in registry of wallets that registered as PayGuard recipients.
+Registration is **not** legal identity verification.
 
 | Function | Access | Behavior |
 |---|---|---|
-| `registerRecipient(bytes32 profileHash)` | any wallet | Reverts `ZeroProfileHash` on zero hash, `AlreadyRegistered` if active. Sets record, emits event. |
-| `revokeRegistration()` | wallet owner only (implicit via msg.sender) | Reverts `NotRegistered`; clears `active`, emits event. |
-| `isRegistered(address)` | view | Returns `active` flag. |
-| `getRecipient(address)` | view | Returns `(wallet, profileHash, registeredAt, active)`. |
+| `registerRecipient(bytes32 profileHash)` | any wallet | Reverts `ZeroProfileHash` / `AlreadyRegistered`. Emits `RecipientRegistered` |
+| `revokeRegistration()` | the registered wallet | Reverts `NotRegistered`. Emits `RecipientRegistrationRevoked` |
+| `isRegistered(address)` | view | The `active` flag |
+| `getRecipient(address)` | view | `(wallet, profileHash, registeredAt, active)` |
 
-## Events
+`profileHash` commits to off-chain metadata. No personal data is stored on-chain. Re-registration after revocation
+is allowed.
 
-- `RecipientRegistered(address indexed wallet, bytes32 indexed profileHash, uint256 registeredAt)`
-- `RecipientRegistrationRevoked(address indexed wallet, uint256 revokedAt)`
-
-## Errors
-
-- `AlreadyRegistered()`
-- `NotRegistered()`
-- `ZeroProfileHash()`
-
-## Security notes
-
-- Re-registration after revocation is allowed (supports key/profile rotation).
-- Revoked records retain historical fields but `active == false`; consumers must check `active`.
-- No upgradeability, no proxy, no owner — minimal attack surface.
-- Contract is intentionally dependency-free; OpenZeppelin was considered but unnecessary
-  for this surface (no access control beyond msg.sender, no fund handling).
+---
 
 ## Deployment
 
 ```bash
 cd contracts
-forge build
-PRIVATE_KEY=0x... forge script script/DeployPayGuardRegistry.s.sol \
+forge install OpenZeppelin/openzeppelin-contracts@v5.1.0
+forge build && forge test
+PRIVATE_KEY=0x... forge script script/DeployPayGuard.s.sol \
   --rpc-url https://rpc-test.qday.info --broadcast
 ```
 
-Then set `NEXT_PUBLIC_PAYGUARD_REGISTRY=<deployed address>`.
+The script deploys the registry and then the settlement contract (constructor takes the registry address).

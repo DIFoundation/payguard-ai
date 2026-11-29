@@ -1,74 +1,78 @@
 # System Architecture
 
-PayGuard AI is a **frontend-first** application. There is no database, no auth system, and no
-custom backend. The only server-side code is a thin Next.js route handler that proxies requests
-to the Gemini API.
+PayGuard AI is **frontend-first**: no database, no auth system, no custom backend. The only server-side code is
+a thin Next.js route that proxies the Gemini API. Everything that must be trustworthy happens on-chain.
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        Browser (client)                          │
-│                                                                  │
-│  wagmi / viem ──► QDay Aevum RPC (eth_call, eth_sendTransaction)│
-│       │                                                          │
-│       ├─ EIP-712 signTypedData (recipient request signing)       │
-│       ├─ ERC-20 transfer() (payer authorization)                 │
-│       ├─ PayGuardRegistry reads (isRegistered / getRecipient)    │
-│       ├─ eth_getCode (contract detection)                        │
-│       ├─ balanceOf reads (tUSD8 + native)                        │
-│       │                                                          │
-│       ├─ src/lib/signatures   EIP-712 build / recover / codec    │
-│       ├─ src/lib/risk-engine  deterministic rules (v1.0.0)       │
-│       ├─ src/lib/storage      localStorage (non-sensitive only)  │
-│       └─ src/features/*       UI flows                           │
-└─────────────────────────────────────────────────────────────────┘
-            │                                        │
-            │ POST /api/assistant                   │ RPC / WS
-            ▼                                        ▼
-┌───────────────────────┐                ┌──────────────────────────┐
-│ Next.js route handler │                │ QDay Aevum Testnet       │
-│ (server, no secrets   │                │ chain 44005              │
-│  exposed to client)   │                │ tUSD8 · PayGuardRegistry │
-│        │              │                └──────────────────────────┘
-│        ▼              │
-│ Google Gemini API     │
-│ (structured JSON,     │
-│  Zod-validated)       │
-└───────────────────────┘
+```mermaid
+flowchart LR
+  subgraph Browser["Browser"]
+    UI["Pages"]
+    SIG["src/lib/signatures<br/>EIP-712 build, recover, codec"]
+    RISK["src/lib/risk-engine<br/>deterministic rules"]
+    FLOW["src/lib/blockchain/settlePayment.ts<br/>src/lib/agent/*"]
+    STORE["localStorage<br/>non-sensitive drafts and history"]
+  end
+  subgraph Chain["QDay Aevum Testnet (44005)"]
+    SET["PayGuardSettlement"]
+    REG["PayGuardRegistry"]
+    TOK["tUSD8"]
+  end
+  UI --> SIG --> RISK --> FLOW
+  FLOW --> SET
+  SET --> REG
+  SET --> TOK
+  UI --> STORE
+  UI -->|"POST /api/assistant"| API["Next.js route"] --> GEM["Gemini (server-side key)"]
 ```
 
-## Data flows
+## Trust boundaries
 
-### Payment request lifecycle
+| Layer | Trusted for | Not trusted for |
+|---|---|---|
+| **PayGuardSettlement (chain)** | Final enforcement: signature, chain, payer, expiry, nonce, policy, caps | Nothing else needs trust |
+| **Risk engine (browser)** | Explaining findings before the user acts | Enforcement (the contract is the authority) |
+| **AI assistant** | Drafting and explaining | Deciding risk, signing, sending |
+| **localStorage** | Convenience only | Evidence of anything. Registration, balances and receipts are re-read from chain. |
 
-1. **Create:** recipient wallet signs `PaymentRequest` typed data
-   (`recipient, payer, chainId, token, amount, reference, purpose, expiresAt, nonce`).
-   Domain: `PayGuard / 1 / chainId`.
-2. **Encode:** `{v:1, ...fields, signature, signer}` → portable JSON.
-3. **Import & verify (payer side):**
-   - `recoverTypedDataAddress` recovers signer → must equal `recipient`.
-   - `chainId`, `token`, `expiresAt`, `payer` checked against live context.
-   - Registry `isRegistered(recipient)` read on-chain.
-   - `eth_getCode(recipient)` detects contract destinations.
-   - Draft fields compared against request fields (`requestMatchesDraft`).
-4. **Risk:** all facts feed `evaluateRisk()` → findings + recommendation.
-5. **Pay:** standard `tUSD8.transfer(recipient, amount)` — user signs in wallet.
-6. **Confirm:** `useWaitForTransactionReceipt` waits for a real receipt; local history updated.
+## Payment request lifecycle
 
-### Trust boundaries
+1. **Create.** The recipient signs a `PaymentRequest` (`recipient, payer, chainId, token, amount, reference,
+   purpose, expiresAt, nonce`). The EIP-712 domain is `PayGuard / 1 / chainId / verifyingContract`, so a
+   signature is valid for exactly one chain and one settlement deployment.
+2. **Encode.** `{ v: 2, ...fields, verifyingContract, signature, signer }` as portable JSON. Decoding is strict:
+   malformed amounts, nonces or addresses are rejected before they can reach a contract call.
+3. **Verify (payer side).** Recover the signer and compare it to the recipient. Check chain, token, expiry and
+   payer. Read registry status and `eth_getCode`. Compare the draft with the request. A request signed for a
+   different settlement contract fails verification.
+4. **Risk.** All facts feed `evaluateRisk()`, which returns findings and a recommendation. Critical mismatches
+   cannot be overridden by positive signals.
+5. **Pre-flight.** `PayGuardSettlement.checkRequest` is a free read that returns the exact reason the contract
+   would reject. The app also confirms the contract's digest equals its own.
+6. **Pay.** Approve the **exact** amount (only if the current allowance is lower), then `settle`.
+7. **Confirm.** Wait for the receipt, then verify the `PaymentSettled` event matches the signed request. A
+   transaction hash alone never marks a payment complete.
 
-- **Never trusted:** localStorage (drafts, history, cached verification).
-- **Always re-verified on-chain:** registration status, contract code, balances, receipt status.
-- **Signature = wallet control evidence**, not identity.
-- **AI output = draft suggestion**, Zod-validated, cannot override the risk engine.
+Without a signed request the app still allows a plain `transfer`. The review screen labels it **unprotected**,
+and the `Transfer` event is verified against the receipt.
+
+## Agent payment lifecycle
+
+See `docs/AGENT_MODE.md`. In short: the owner calls `setPolicy` (and sets an allowance equal to the daily
+budget). The agent calls `settleAsAgent`; the contract applies the policy and then runs the same signature
+checks as a human payment. The app mirrors the policy checks client-side only to explain a block before gas is
+spent.
 
 ## Key modules
 
 | Path | Responsibility |
 |---|---|
-| `src/lib/blockchain/wagmi.ts` | wagmi/AppKit config, chain, ERC-20 + registry ABIs |
-| `src/lib/signatures/paymentRequest.ts` | EIP-712 types, digest, recover, JSON codec |
-| `src/lib/risk-engine/engine.ts` | deterministic ruleset, versioned findings |
-| `src/features/verification/useVerification.ts` | orchestrates sig recovery + chain reads + risk |
-| `src/features/payments/NewPaymentFlow.tsx` | compose → verify → review → transfer → receipt |
-| `contracts/src/PayGuardRegistry.sol` | minimal recipient registry |
+| `contracts/src/PayGuardSettlement.sol` | On-chain verification, settlement, agent policies, receipts |
+| `contracts/src/PayGuardRegistry.sol` | Opt-in recipient registry |
+| `src/lib/signatures/paymentRequest.ts` | EIP-712 types, digest, recover, strict codec |
+| `src/lib/blockchain/settlePayment.ts` | Human settlement flow (pre-flight, approve, settle, verify event) |
+| `src/lib/blockchain/settleDeps.ts` | Builds the chain and wallet dependencies for human and agent flows |
+| `src/lib/agent/policy.ts` | Client-side mirror of the contract's policy checks, form validation |
+| `src/lib/agent/agentSettle.ts` | Agent flow (policy, pre-flight, allowance, `settleAsAgent`, event verification) |
+| `src/lib/risk-engine/engine.ts` | Deterministic ruleset (versioned) |
+| `src/features/agent/*` | Agent page: permission card, runner, attack demo, audit trail |
 | `src/app/api/assistant/route.ts` | Gemini proxy (key stays server-side) |

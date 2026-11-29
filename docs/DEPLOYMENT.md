@@ -1,5 +1,28 @@
 # Deployment
 
+## Contracts (QDay Aevum Testnet)
+
+```bash
+cd contracts
+forge install OpenZeppelin/openzeppelin-contracts@v5.1.0   # tested version; newer releases need a newer solc
+forge build && forge test
+
+export PRIVATE_KEY=0x...        # throwaway testnet key with tQDAY
+forge script script/DeployPayGuard.s.sol --rpc-url https://rpc-test.qday.info --broadcast
+```
+
+The script deploys `PayGuardRegistry`, then `PayGuardSettlement(registry)`, and prints both addresses. Record
+them in `docs/DEPLOYED.md`. Verification commands are there too.
+
+Refresh the frontend ABI after any contract change:
+
+```bash
+cd contracts && forge build && cd .. && node scripts/export-abi.mjs
+```
+
+A redeploy changes the settlement address, which is bound into every signature. Requests signed for an old
+deployment are rejected by design.
+
 ## Frontend (Vercel)
 
 ```bash
@@ -8,48 +31,34 @@ pnpm build
 vercel deploy        # or connect the GitHub repo in the Vercel dashboard
 ```
 
-Required env vars (see `.env.example`):
-
-| Var | Notes |
+| Variable | Notes |
 |---|---|
 | `NEXT_PUBLIC_APP_URL` | production URL |
-| `NEXT_PUBLIC_QDAY_*` | chain 44005 RPC/WS/explorer (defaults provided) |
-| `NEXT_PUBLIC_TUSD8_ADDRESS` | defaults to the verified tUSD8 address |
-| `NEXT_PUBLIC_PAYGUARD_REGISTRY` | deployed registry address (optional but recommended) |
-| `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` | **required** for wallet connect (Reown dashboard) |
+| `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` | **required** for wallet connect |
+| `NEXT_PUBLIC_PAYGUARD_SETTLEMENT` | **required** for protected payments and agent mode |
+| `NEXT_PUBLIC_PAYGUARD_REGISTRY` | recommended |
+| `NEXT_PUBLIC_PAYGUARD_DEPLOY_BLOCK` | audit trail start block (default `4245204`) |
+| `NEXT_PUBLIC_QDAY_*`, `NEXT_PUBLIC_TUSD8_ADDRESS` | defaults provided |
 | `GEMINI_API_KEY` | server-only; enables `/api/assistant` |
-| `AI_MODEL` | optional, default `gemini-2.0-flash` |
+| `AI_MODEL` | optional |
 
-## Registry contract (QDay Aevum)
+`NEXT_PUBLIC_*` values are baked in at build time, so redeploy after changing them.
 
-```bash
-cd contracts
-forge build
-
-# Deploy (requires a funded deployer key on chain 44005)
-PRIVATE_KEY=0x... forge script script/DeployPayGuardRegistry.s.sol \
-  --rpc-url https://rpc-test.qday.info --broadcast --verify \
-  --etherscan-api-key <explorer-api-key-if-supported>
-```
-
-Then set `NEXT_PUBLIC_PAYGUARD_REGISTRY=<address>` in `.env.local` / Vercel env and redeploy.
-
-If the explorer supports Sourcify/Etherscan-style verification, verify the source there; the
-contract is intentionally small and self-contained.
-
-## Local development
+## Live proof
 
 ```bash
-pnpm install
-cp .env.example .env.local   # fill in WalletConnect project id at minimum
-pnpm dev                     # http://localhost:3000
+cp scripts/smoke.env.example .env.smoke    # fill in throwaway testnet keys
+pnpm smoke                                 # writes docs/LIVE_TRANSACTIONS.md
 ```
 
-## Health checklist before demo
+Commit the generated file so judges can click through to the explorer.
 
-- [ ] `pnpm build` passes; all routes prerender.
-- [ ] Wallet connects and switches to chain 44005.
-- [ ] tUSD8 + tQDAY balances render on dashboard.
-- [ ] A signed request verifies; a tampered one fails.
-- [ ] Registry address configured (or UI shows honest "not configured" state).
+## Pre-demo checklist
+
+- [ ] `pnpm typecheck && pnpm lint && pnpm test` pass; `forge test` passes.
+- [ ] `pnpm build` passes.
+- [ ] Wallet connects and switches to chain 44005; tUSD8 and tQDAY balances render.
+- [ ] A signed request verifies and pays; an edited one is refused.
+- [ ] Agent mode: grant, pay, escalate, attack, revoke.
+- [ ] `docs/LIVE_TRANSACTIONS.md` is generated and its links open.
 - [ ] `GEMINI_API_KEY` set if demoing the assistant.

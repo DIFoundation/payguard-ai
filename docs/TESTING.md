@@ -3,43 +3,51 @@
 ## Commands
 
 ```bash
-pnpm test          # Vitest unit tests (risk engine + EIP-712 signatures)
-pnpm typecheck     # tsc --noEmit
-pnpm lint          # ESLint (Next 16 / react-hooks rules)
-pnpm build         # production build incl. prerender checks
-cd contracts && forge test   # Foundry contract tests
+pnpm test                        # Vitest (74 tests)
+pnpm typecheck                   # tsc --noEmit   (run `pnpm exec next typegen` once first)
+pnpm lint                        # ESLint
+pnpm build                       # production build
+cd contracts && forge test       # Foundry (48 tests)
+pnpm smoke                       # live end-to-end test against deployed contracts
 ```
 
-## Coverage
+## Smart contracts (Foundry, 48 tests)
 
-### Smart contract (`contracts/test/PayGuardRegistry.t.sol` — 7 tests)
+`contracts/test/PayGuardSettlement.t.sol` (41 tests) and `PayGuardRegistry.t.sol` (7 tests).
 
-- register / duplicate registration reverts / revoke / revoke-without-registration reverts
-- cannot register another wallet / zero profile hash reverts / re-register after revoke
-- `RecipientRegistered` / `RecipientRegistrationRevoked` events
+- **Human settlement:** happy path (balances, receipt, event), payer-bound requests, wrong payer, expiry (including the exact boundary), wrong chain, replay, wrong-key and garbage signatures, zero amount, self-payment, zero recipient, no allowance, insufficient balance.
+- **Hostile tokens:** fee-on-transfer token reverts; a token that re-enters `settle` is blocked and the recipient is paid exactly once.
+- **ERC-1271:** a smart-wallet recipient works, and a wrong signer is rejected.
+- **Recipient cancel:** blocks payment, and only affects the caller's own nonces.
+- **Pre-flight:** `checkRequest` returns the right status for ok, tampered and expired.
+- **Tamper fuzz (512 runs):** mutating **any** of the nine signed fields after signing makes `settle` revert and moves no funds.
+- **Agent policy:** happy path, no policy, cannot spend another owner's funds, expired policy, per-payment cap (and the human can still approve the same request), daily cap accumulation and 24h reset, token allowlist, registered-only (including after the recipient revokes), instant revoke, cannot redirect funds, payer-bound to someone else, allowance as ceiling.
+- **Policy validation:** every invalid combination reverts `InvalidPolicy`.
+- **Invariants:** the settlement contract never holds tokens, and the recipient receives exactly what was settled, across random sequences including replays.
+- **Cross-language vector:** the contract's EIP-712 digest for a fixed request equals the digest computed by viem.
 
-### Risk engine (`src/lib/risk-engine/engine.test.ts` — 13 tests)
+## Frontend (Vitest, 74 tests)
 
-- clean payment → PROCEED_WITH_CAUTION; zero address → critical DO_NOT_PROCEED
-- invalid/missing amount, wrong chain (critical, unoverridable)
-- invalid signature + signer mismatch (critical even when registered)
-- expired request (high), payer mismatch (critical), details mismatch (critical)
-- unregistered recipient → low (explicitly not malicious), contract destination → medium
-- insufficient balance → high, missing registry info → info not negative
+- **EIP-712 (13):** sign and recover; every protected field breaks recovery; different contract breaks recovery; strict decoding of malformed input; the Solidity digest vector.
+- **Risk engine (13):** each rule and its severity, including unoverridable critical findings and "missing information is not negative evidence".
+- **Human settlement flow (14):** exact-amount approval, approval skipped when sufficient, every pre-flight rejection mapped to a plain-language message, digest-drift guard, failed approval, reverted settle, missing or mismatched `PaymentSettled` event.
+- **Agent policy mirror and form validation (24):** every block reason and its order, window rollover, 30-day expiry bound.
+- **Agent flow (10):** pays inside policy, blocked above cap with escalation, blocked after revoke, registered-only, low allowance, pre-flight rejection, wrong agent in the event, reverted tx, and the tamper simulations.
 
-### EIP-712 (`src/lib/signatures/paymentRequest.test.ts` — 8 tests)
+## Live smoke test (`pnpm smoke`)
 
-- sign → recover round-trip; digest changes on amount/recipient/chain/token tampering
-- different signer recovery; encode/decode round-trip; malformed input rejection
+`scripts/smoke-test.mjs` runs 18 checks against deployed contracts, using its own self-contained ABI (so it also
+confirms the deployed contract matches the app's ABI). It asserts every expected rejection by exact error name and
+writes `docs/LIVE_TRANSACTIONS.md`. It has been verified end to end against a local Foundry node; run it on Aevum to
+produce the public proof. Use throwaway testnet keys, see `scripts/smoke.env.example`.
 
-## E2E workflow (manual / demo)
+## Manual checks before a demo
 
-1. Recipient connects wallet → *Create Request* → signs → copies JSON.
-2. Payer connects wallet (QDay Aevum) → *New Payment* → paste JSON.
-3. Verify panel shows `VERIFIED_PAYMENT_REQUEST` (or `REGISTERED_RECIPIENT` if registry set);
-   risk report shows findings; review → authorize → wait for receipt → explorer link.
-4. **Negative tests:** edit the JSON amount/recipient/token/chainId or let it expire →
-   verification must fail and risk must recommend `DO_NOT_PROCEED`.
+1. A signed request verifies; an edited one is refused (UI and contract).
+2. Human payment confirms with a matching on-chain event.
+3. Agent pays inside policy; blocked above cap and approvable by the owner; blocked after revoke.
+4. The audit trail lists grants, revocations and payments.
+5. Wallet works at mobile width.
 
-Playwright e2e is planned but not yet implemented; wallet interactions require a browser wallet
-provider, so the deterministic layers (risk engine, signature codec) are covered by unit tests.
+Playwright browser tests are not implemented (wallet interactions need a browser wallet provider). The
+deterministic and on-chain layers are covered by the suites above.
