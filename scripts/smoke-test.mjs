@@ -8,9 +8,14 @@
  *
  *   node --env-file=.env.smoke scripts/smoke-test.mjs
  *
- * Required env: SETTLEMENT, TOKEN, RECIPIENT_KEY, PAYER_KEY
- * Optional env: RPC_URL, REGISTRY, EXPLORER_URL, AGENT_KEY, BROADCAST_REVERTS (default true), OUT
- * Use throwaway TESTNET keys only. The payer needs ~10 tUSD8 and gas; the recipient needs gas.
+ * Required env: SETTLEMENT, TOKEN, PAYER_KEY
+ * Optional env: RPC_URL, REGISTRY, EXPLORER_URL, RECIPIENT_KEY, AGENT_KEY (fresh wallets are generated
+ *   when omitted and funded with a little gas by the payer), BROADCAST_REVERTS (default true),
+ *   SWEEP_BACK (default true: the recipient returns the tokens it received), GAS_TOP_UP (default 0.001),
+ *   UNIT_AMOUNT (default 1), OUT
+ *
+ * Budget: the payer needs ~2 tUSD8 (returned to the payer at the end) and a little gas.
+ * Use throwaway TESTNET keys only.
  */
 import { writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -42,6 +47,9 @@ const TOKEN = need("TOKEN");
 const REGISTRY = env.REGISTRY || null;
 const EXPLORER = env.EXPLORER_URL ?? (env.RPC_URL ? "" : "https://explorer-test.qday.info");
 const BROADCAST_REVERTS = (env.BROADCAST_REVERTS ?? "true") !== "false";
+const SWEEP_BACK = (env.SWEEP_BACK ?? "true") !== "false";
+const GAS_TOP_UP = env.GAS_TOP_UP ?? "0.001";
+const UNIT_AMOUNT = env.UNIT_AMOUNT ?? "1"; // tokens per base payment
 const OUT = env.OUT ?? "docs/LIVE_TRANSACTIONS.md";
 
 // Self-contained ABI: this also independently checks the deployed contract matches the app's ABI.
@@ -71,6 +79,7 @@ const settlementAbi = parseAbi([
   "error InvalidPolicy()",
 ]);
 const erc20Abi = parseAbi([
+  "function transfer(address to, uint256 amount) returns (bool)",
   "function decimals() view returns (uint8)",
   "function symbol() view returns (string)",
   "function balanceOf(address) view returns (uint256)",
@@ -96,7 +105,8 @@ const TYPES = {
   ],
 };
 
-const recipient = privateKeyToAccount(need("RECIPIENT_KEY"));
+const generatedRecipient = !env.RECIPIENT_KEY;
+const recipient = privateKeyToAccount(env.RECIPIENT_KEY ?? generatePrivateKey());
 const payer = privateKeyToAccount(need("PAYER_KEY"));
 const agent = privateKeyToAccount(env.AGENT_KEY ?? generatePrivateKey());
 
@@ -115,16 +125,19 @@ const symbol = await publicClient.readContract({ address: TOKEN, abi: erc20Abi, 
 const units = (n) => parseUnits(String(n), decimals);
 const fmt = (v) => `${formatUnits(v, decimals)} ${symbol}`;
 
-const HUMAN_AMOUNT = units(5);
-const AGENT_AMOUNT = units(4);
-const ESCALATE_AMOUNT = units(15);
-const PER_TX_CAP = units(10);
-const DAILY_CAP = units(30);
+// Small amounts on purpose: the whole run spends 2 units and the recipient sweeps them back.
+const U = Number(UNIT_AMOUNT);
+const HUMAN_AMOUNT = units(U); //        1 unit  (human payment)
+const AGENT_AMOUNT = units(U); //        1 unit  (agent payment inside policy)
+const ESCALATE_AMOUNT = units(3 * U); // 3 units (above the per-payment cap, never settles)
+const PER_TX_CAP = units(2 * U); //      2 units
+const DAILY_CAP = units(4 * U); //       4 units
 
 const rows = [];
 const link = (h) => (EXPLORER ? `[\`${h.slice(0, 10)}…\`](${EXPLORER}/tx/${h})` : `\`${h}\``);
 const log = (m) => console.log(m);
 let failures = 0;
+let received = 0n; // tokens the recipient has received in this run
 
 function record(step, expected, outcome, tx, note = "") {
   rows.push({ step, expected, outcome, tx, note });
@@ -235,12 +248,19 @@ for (const [name, addr] of [["PayGuardSettlement", SETTLEMENT], ["token", TOKEN]
   if (!code || code === "0x") throw new Error(`No contract code at ${name} address ${addr} on chain ${chainId}`);
 }
 const payerBal = await publicClient.readContract({ address: TOKEN, abi: erc20Abi, functionName: "balanceOf", args: [payer.address] });
-const needTokens = HUMAN_AMOUNT + AGENT_AMOUNT;
+const needTokens = HUMAN_AMOUNT + AGENT_AMOUNT; // returned to the payer at the end unless SWEEP_BACK=false
 if (payerBal < needTokens) throw new Error(`Payer has ${fmt(payerBal)} but needs at least ${fmt(needTokens)}.`);
-for (const [n, a] of [["recipient", recipient], ["payer", payer]]) {
-  const b = await publicClient.getBalance({ address: a.address });
-  if (b === 0n) throw new Error(`The ${n} wallet ${a.address} has no native gas token.`);
+if ((await publicClient.getBalance({ address: payer.address })) === 0n) {
+  throw new Error(`The payer wallet ${payer.address} has no native gas token.`);
 }
+// Fresh recipient/agent wallets get a little gas from the payer.
+async function fundGas(account, label) {
+  if ((await publicClient.getBalance({ address: account.address })) > 0n) return;
+  const hash = await wallet(payer).sendTransaction({ account: payer, chain, to: account.address, value: parseEther(GAS_TOP_UP) });
+  await publicClient.waitForTransactionReceipt({ hash });
+  record(`Payer sends the ${label} gas`, `${GAS_TOP_UP} native`, "OK funded", link(hash));
+}
+await fundGas(recipient, "recipient");
 
 // Independent digest check: our local EIP-712 hashing must equal the contract's.
 {
@@ -284,6 +304,7 @@ log("\nA. Human payment");
     record("Settle a recipient-signed request", fmt(base.amount), "FAIL: balance/event mismatch", link(hash));
   } else {
     const paid = await publicClient.readContract({ address: SETTLEMENT, abi: settlementAbi, functionName: "isPaid", args: [ev.args.requestHash] });
+    received += base.amount;
     record("Settle a recipient-signed request", `${fmt(base.amount)} to recipient`, paid ? "OK settled, isPaid = true" : "FAIL isPaid false", link(hash));
   }
 
@@ -309,28 +330,24 @@ log("\nA. Human payment");
 }
 
 // ---- B. Agent payments -------------------------------------------------------------------
-log("\nB. Agent payments (policy: per-payment 10, daily 30)");
+log(`\nB. Agent payments (policy: per-payment ${fmt(PER_TX_CAP)}, daily ${fmt(DAILY_CAP)})`);
 {
-  const gas = await publicClient.getBalance({ address: agent.address });
-  if (gas === 0n) {
-    const hash = await wallet(payer).sendTransaction({ account: payer, chain, to: agent.address, value: parseEther("0.001") });
-    await publicClient.waitForTransactionReceipt({ hash });
-    record("Payer sends the agent gas", "0.001 native", "OK funded", link(hash));
-  }
+  await fundGas(agent, "agent");
   const expiry = BigInt(Math.floor(Date.now() / 1000) + 3600);
   await send(payer, { address: TOKEN, abi: erc20Abi, functionName: "approve", args: [SETTLEMENT, DAILY_CAP] }, "approve ceiling");
   const { hash: polTx } = await send(payer, { address: SETTLEMENT, abi: settlementAbi, functionName: "setPolicy", args: [agent.address, TOKEN, PER_TX_CAP, DAILY_CAP, expiry, false] }, "setPolicy");
-  record("Payer grants the agent a policy", "≤10/payment, ≤30/24h, 1h", "OK granted", link(polTx));
+  record("Payer grants the agent a policy", `≤${fmt(PER_TX_CAP)}/payment, ≤${fmt(DAILY_CAP)}/24h, 1h`, "OK granted", link(polTx));
 
   const ok = await signRequest({ amount: AGENT_AMOUNT });
   const { hash, receipt } = await send(agent, { address: SETTLEMENT, abi: settlementAbi, functionName: "settleAsAgent", args: [payer.address, toArg(ok.base), ok.signature] }, "settleAsAgent");
   const ev = parseEventLogs({ abi: settlementAbi, eventName: "PaymentSettled", logs: receipt.logs })[0];
   const byAgent = ev?.args.agent?.toLowerCase() === agent.address.toLowerCase();
   if (!byAgent) failures++;
+  else received += AGENT_AMOUNT;
   record("Agent pays inside policy", fmt(AGENT_AMOUNT), byAgent ? "OK settled by agent" : "FAIL event agent mismatch", link(hash));
 
   const big = await signRequest({ amount: ESCALATE_AMOUNT });
-  await expectRejected("Agent tries 15 (above per-payment cap)", "ExceedsPerTxCap", { account: agent, functionName: "settleAsAgent", args: [payer.address, toArg(big.base), big.signature] });
+  await expectRejected(`Agent tries ${fmt(ESCALATE_AMOUNT)} (above the per-payment cap)`, "ExceedsPerTxCap", { account: agent, functionName: "settleAsAgent", args: [payer.address, toArg(big.base), big.signature] });
 
   const evil = await signRequest({ amount: AGENT_AMOUNT });
   await expectRejected("Compromised agent redirects funds to itself", "InvalidSignature", {
@@ -344,6 +361,12 @@ log("\nB. Agent payments (policy: per-payment 10, daily 30)");
   await send(payer, { address: TOKEN, abi: erc20Abi, functionName: "approve", args: [SETTLEMENT, 0n] }, "clear allowance");
 }
 
+// ---- Return the tokens ---------------------------------------------------------------------
+if (SWEEP_BACK && received > 0n) {
+  const { hash } = await send(recipient, { address: TOKEN, abi: erc20Abi, functionName: "transfer", args: [payer.address, received] }, "sweep");
+  record("Recipient returns the tokens to the payer", fmt(received), "OK returned", link(hash));
+}
+
 // ---- Report ------------------------------------------------------------------------------
 const md = [
   "# Live transactions",
@@ -354,7 +377,7 @@ const md = [
   `|---|---|`,
   `| PayGuardSettlement | \`${SETTLEMENT}\` |`,
   `| Token | \`${TOKEN}\` (${symbol}) |`,
-  `| Recipient | \`${recipient.address}\` |`,
+  `| Recipient | \`${recipient.address}\`${generatedRecipient ? " (generated for this run)" : ""} |`,
   `| Payer | \`${payer.address}\` |`,
   `| Agent | \`${agent.address}\` |`,
   "",

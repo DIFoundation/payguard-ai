@@ -137,7 +137,7 @@ Connect a wallet on QDay Aevum Testnet. You need tQDAY for gas and tUSD8 to pay.
 | Contracts (unit, fuzz, invariants) | `cd contracts && forge test` | 48 passing |
 | Frontend (risk engine, EIP-712, settlement and agent flows) | `pnpm test` | 74 passing |
 | Types and lint | `pnpm typecheck && pnpm lint` | clean |
-| Live end-to-end smoke test | `pnpm smoke` | 18 checks (verified on a local chain; run it on Aevum to produce `docs/LIVE_TRANSACTIONS.md`) |
+| Live end-to-end smoke test | `pnpm smoke` | 18 steps (verified on a local chain; run it on Aevum to produce `docs/LIVE_TRANSACTIONS.md`) |
 
 Two tests pin the TypeScript and Solidity implementations to the same EIP-712 digest, so the two sides can
 never silently drift apart. See [`docs/TESTING.md`](docs/TESTING.md).

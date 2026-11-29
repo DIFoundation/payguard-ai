@@ -36,10 +36,10 @@ pnpm smoke                       # live end-to-end test against deployed contrac
 
 ## Live smoke test (`pnpm smoke`)
 
-`scripts/smoke-test.mjs` runs 18 checks against deployed contracts, using its own self-contained ABI (so it also
+`scripts/smoke-test.mjs` runs 18 steps against deployed contracts, using its own self-contained ABI (so it also
 confirms the deployed contract matches the app's ABI). It asserts every expected rejection by exact error name and
 writes `docs/LIVE_TRANSACTIONS.md`. It has been verified end to end against a local Foundry node; run it on Aevum to
-produce the public proof. Use throwaway testnet keys, see `scripts/smoke.env.example`.
+produce the public proof. It needs one wallet (`PAYER_KEY`) holding about 2 tUSD8 and a little gas. It generates and funds its own recipient and agent wallets, and the recipient returns the tokens at the end, so the run costs nothing net. Use a throwaway testnet key; see `scripts/smoke.env.example`.
 
 ## Manual checks before a demo
 
