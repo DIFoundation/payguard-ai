@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useBalance, usePublicClient, useSendTransaction } from "wagmi";
-import { formatEther, isAddress, parseEther, type Address, type Hex } from "viem";
+import { formatEther, isAddress, parseEther, type Address } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { Bot, KeyRound, Loader2, ShieldAlert, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { shortAddress } from "@/lib/utils";
 import { PolicyCard } from "./PolicyCard";
 import { AgentRunnerCard } from "./AgentRunnerCard";
 import { AuditTrail } from "./AuditTrail";
+import { updateAgentSession, useAgentSession } from "./agentSession";
 
 const GAS_TOP_UP = "0.001";
 
@@ -23,9 +24,9 @@ export function AgentClient() {
   const publicClient = usePublicClient({ chainId: QDAY.chainId });
   const { sendTransactionAsync } = useSendTransaction();
 
-  // The demo agent key lives in memory only. It is never written to browser storage.
-  const [agentPk, setAgentPk] = useState<Hex | null>(null);
-  const [agentInput, setAgentInput] = useState("");
+  // The demo agent key lives in memory only (never browser storage). It survives moving between
+  // PayGuard pages, e.g. to sign a request with another wallet, but a page refresh forgets it.
+  const { agentPk, agentInput } = useAgentSession();
   const [funding, setFunding] = useState(false);
   const [fundError, setFundError] = useState<string | null>(null);
   const [auditKey, setAuditKey] = useState(0);
@@ -74,13 +75,11 @@ export function AgentClient() {
 
   const generateAgent = () => {
     const pk = generatePrivateKey();
-    setAgentPk(pk);
-    setAgentInput(privateKeyToAccount(pk).address);
+    updateAgentSession({ agentPk: pk, agentInput: privateKeyToAccount(pk).address });
   };
 
   const forgetAgent = () => {
-    setAgentPk(null);
-    setAgentInput("");
+    updateAgentSession({ agentPk: null, agentInput: "" });
   };
 
   const fundAgent = async () => {
@@ -111,8 +110,9 @@ export function AgentClient() {
             <Badge variant="caution">testnet only</Badge>
           </CardTitle>
           <CardDescription>
-            A throwaway key generated in this browser tab. It is held in memory only and disappears when you
-            refresh. In production an agent runs in its own service, never in your browser.
+            A throwaway key generated in this browser tab. It is held in memory only: it survives moving between
+            PayGuard pages, but a refresh or closing the tab forgets it. In production an agent runs in its own
+            service, never in your browser.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3 text-sm">
@@ -159,7 +159,7 @@ export function AgentClient() {
         owner={owner}
         settlement={settlement}
         agentInput={agentInput}
-        onAgentInputChange={setAgentInput}
+        onAgentInputChange={(v) => updateAgentSession({ agentInput: v })}
         onChanged={() => setAuditKey((k) => k + 1)}
       />
 

@@ -2,26 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { usePublicClient } from "wagmi";
-import { formatUnits, getAbiItem, type Address } from "viem";
+import { getAbiItem, type Address } from "viem";
 import { ExternalLink, RefreshCw, ScrollText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { settlementAbi } from "@/lib/blockchain/settlementAbi";
+import { fetchLogsInRanges } from "@/lib/blockchain/logs";
 import { QDAY, SETTLEMENT_DEPLOY_BLOCK, TUSD8, explorerTxUrl } from "@/constants/app";
-import { shortAddress } from "@/lib/utils";
-
-interface Row {
-  key: string;
-  kind: "Granted" | "Revoked" | "Paid by you" | "Paid by agent";
-  block: bigint;
-  logIndex: number;
-  txHash: string;
-  detail: string;
-}
-
-const ZERO = "0x0000000000000000000000000000000000000000";
-const fmt = (v: bigint) => formatUnits(v, TUSD8.decimals);
+import { buildAuditRows, type AuditRow, type AuditKind } from "./auditRows";
 
 /** Reads the owner's policy and payment events straight from the chain (no database). */
 export function AuditTrail({
@@ -36,7 +25,7 @@ export function AuditTrail({
   const publicClient = usePublicClient({ chainId: QDAY.chainId });
   const [manual, setManual] = useState(0);
   const key = `${owner}:${settlement}:${refreshKey}:${manual}`;
-  const [state, setState] = useState<{ key: string; rows: Row[]; error?: string } | null>(null);
+  const [state, setState] = useState<{ key: string; rows: AuditRow[]; error?: string } | null>(null);
 
   useEffect(() => {
     if (!publicClient) return;
@@ -44,55 +33,47 @@ export function AuditTrail({
     const fromBlock = SETTLEMENT_DEPLOY_BLOCK;
     (async () => {
       try {
+        // RPCs often cap eth_getLogs ranges, so shrink the range automatically if one is rejected.
+        const latest = await publicClient.getBlockNumber();
         const [granted, revoked, paid] = await Promise.all([
-          publicClient.getLogs({
-            address: settlement,
-            event: getAbiItem({ abi: settlementAbi, name: "PolicySet" }),
-            args: { owner },
+          fetchLogsInRanges(
+            (a, b) =>
+              publicClient.getLogs({
+                address: settlement,
+                event: getAbiItem({ abi: settlementAbi, name: "PolicySet" }),
+                args: { owner },
+                fromBlock: a,
+                toBlock: b,
+              }),
             fromBlock,
-          }),
-          publicClient.getLogs({
-            address: settlement,
-            event: getAbiItem({ abi: settlementAbi, name: "PolicyRevoked" }),
-            args: { owner },
+            latest,
+          ),
+          fetchLogsInRanges(
+            (a, b) =>
+              publicClient.getLogs({
+                address: settlement,
+                event: getAbiItem({ abi: settlementAbi, name: "PolicyRevoked" }),
+                args: { owner },
+                fromBlock: a,
+                toBlock: b,
+              }),
             fromBlock,
-          }),
-          publicClient.getLogs({
-            address: settlement,
-            event: getAbiItem({ abi: settlementAbi, name: "PaymentSettled" }),
-            args: { payer: owner },
+            latest,
+          ),
+          fetchLogsInRanges(
+            (a, b) =>
+              publicClient.getLogs({
+                address: settlement,
+                event: getAbiItem({ abi: settlementAbi, name: "PaymentSettled" }),
+                args: { payer: owner },
+                fromBlock: a,
+                toBlock: b,
+              }),
             fromBlock,
-          }),
+            latest,
+          ),
         ]);
-        const rows: Row[] = [
-          ...granted.map((l) => ({
-            key: `${l.transactionHash}-${l.logIndex}`,
-            kind: "Granted" as const,
-            block: l.blockNumber,
-            logIndex: l.logIndex,
-            txHash: l.transactionHash,
-            detail: `${shortAddress(l.args.agent!)} · ≤${fmt(l.args.perTxCap!)} per payment · ≤${fmt(l.args.dailyCap!)} per 24h${l.args.registeredOnly ? " · registered only" : ""}`,
-          })),
-          ...revoked.map((l) => ({
-            key: `${l.transactionHash}-${l.logIndex}`,
-            kind: "Revoked" as const,
-            block: l.blockNumber,
-            logIndex: l.logIndex,
-            txHash: l.transactionHash,
-            detail: `${shortAddress(l.args.agent!)} can no longer pay for you`,
-          })),
-          ...paid.map((l) => {
-            const byAgent = l.args.agent !== undefined && l.args.agent.toLowerCase() !== ZERO;
-            return {
-              key: `${l.transactionHash}-${l.logIndex}`,
-              kind: (byAgent ? "Paid by agent" : "Paid by you") as Row["kind"],
-              block: l.blockNumber,
-              logIndex: l.logIndex,
-              txHash: l.transactionHash,
-              detail: `${fmt(l.args.amount!)} ${TUSD8.symbol} to ${shortAddress(l.args.recipient!)}${byAgent ? ` via ${shortAddress(l.args.agent!)}` : ""}${l.args.paymentRef ? ` · ${l.args.paymentRef}` : ""}`,
-            };
-          }),
-        ].sort((a, b) => (a.block === b.block ? b.logIndex - a.logIndex : a.block > b.block ? -1 : 1));
+        const rows = buildAuditRows({ granted, revoked, paid }, TUSD8.decimals, TUSD8.symbol);
         if (!cancelled) setState({ key, rows });
       } catch (e) {
         if (!cancelled) {
@@ -113,7 +94,7 @@ export function AuditTrail({
   }, [publicClient, owner, settlement, key]);
 
   const loading = !state || state.key !== key;
-  const variant = (k: Row["kind"]) =>
+  const variant = (k: AuditKind) =>
     k === "Revoked" ? "danger" : k === "Granted" ? "info" : k === "Paid by agent" ? "accent" : "verified";
 
   return (

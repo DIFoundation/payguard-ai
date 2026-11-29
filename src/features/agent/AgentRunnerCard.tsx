@@ -19,6 +19,7 @@ import { tamperRequest, type TamperKind } from "@/lib/agent/attack";
 import { decodeSignedRequest, isConfiguredSettlement } from "@/lib/signatures/paymentRequest";
 import { QDAY, TUSD8, explorerTxUrl } from "@/constants/app";
 import { shortAddress } from "@/lib/utils";
+import { updateAgentSession, useAgentSession } from "./agentSession";
 
 const STAGE_TEXT: Record<AgentStage, string> = {
   checking: "Checking policy and request…",
@@ -44,7 +45,8 @@ export function AgentRunnerCard({ owner, settlement, agentAccount, onChanged }: 
   const publicClient = usePublicClient({ chainId: QDAY.chainId });
   const { writeContractAsync } = useWriteContract();
 
-  const [requestRaw, setRequestRaw] = useState("");
+  const { requestRaw } = useAgentSession();
+  const setRequestRaw = (v: string) => updateAgentSession({ requestRaw: v });
   const [stage, setStage] = useState<string | null>(null);
   const [result, setResult] = useState<{ txHash: string; by: "agent" | "owner" } | null>(null);
   const [error, setError] = useState<string | null>(null);

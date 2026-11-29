@@ -3,7 +3,7 @@
 ## Commands
 
 ```bash
-pnpm test                        # Vitest (74 tests)
+pnpm test                        # Vitest (88 tests)
 pnpm typecheck                   # tsc --noEmit   (run `pnpm exec next typegen` once first)
 pnpm lint                        # ESLint
 pnpm build                       # production build
@@ -26,12 +26,13 @@ pnpm smoke                       # live end-to-end test against deployed contrac
 - **Invariants:** the settlement contract never holds tokens, and the recipient receives exactly what was settled, across random sequences including replays.
 - **Cross-language vector:** the contract's EIP-712 digest for a fixed request equals the digest computed by viem.
 
-## Frontend (Vitest, 74 tests)
+## Frontend (Vitest, 88 tests)
 
 - **EIP-712 (13):** sign and recover; every protected field breaks recovery; different contract breaks recovery; strict decoding of malformed input; the Solidity digest vector.
 - **Risk engine (13):** each rule and its severity, including unoverridable critical findings and "missing information is not negative evidence".
 - **Human settlement flow (14):** exact-amount approval, approval skipped when sufficient, every pre-flight rejection mapped to a plain-language message, digest-drift guard, failed approval, reverted settle, missing or mismatched `PaymentSettled` event.
 - **Agent policy mirror and form validation (24):** every block reason and its order, window rollover, 30-day expiry bound.
+- **Audit trail (14):** row building and labeling (human vs agent payments, grants, revocations, ordering, missing fields), an in-memory agent session that never touches browser storage, and a log fetcher that halves the block range when an RPC rejects it. Verified once against real events from a local chain with the RPC capped at 7 blocks per query.
 - **Agent flow (10):** pays inside policy, blocked above cap with escalation, blocked after revoke, registered-only, low allowance, pre-flight rejection, wrong agent in the event, reverted tx, and the tamper simulations.
 
 ## Live smoke test (`pnpm smoke`)

@@ -135,7 +135,7 @@ Connect a wallet on QDay Aevum Testnet. You need tQDAY for gas and tUSD8 to pay.
 | Suite | Command | Result |
 |---|---|---|
 | Contracts (unit, fuzz, invariants) | `cd contracts && forge test` | 48 passing |
-| Frontend (risk engine, EIP-712, settlement and agent flows) | `pnpm test` | 74 passing |
+| Frontend (risk engine, EIP-712, settlement and agent flows) | `pnpm test` | 88 passing |
 | Types and lint | `pnpm typecheck && pnpm lint` | clean |
 | Live end-to-end smoke test | `pnpm smoke` | 18 steps (verified on a local chain; run it on Aevum to produce `docs/LIVE_TRANSACTIONS.md`) |
 

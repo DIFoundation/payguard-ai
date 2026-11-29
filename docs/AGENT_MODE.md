@@ -50,7 +50,7 @@ on the Agent page shows this live, and can broadcast the rejected transaction so
 ## Known constraints
 - The 24h cap is a fixed window that starts at the first spend. Two adjacent windows could allow up to 2x the cap
   around a boundary.
-- The demo agent runs in the browser for presentation purposes only. A real agent is a separate service with its own key.
+- The demo agent runs in the browser for presentation purposes only. Its key is held in memory (never browser storage): it survives moving between PayGuard pages but a refresh or closing the tab forgets it. A real agent is a separate service with its own key.
 - The UI's signature check recovers a plain ECDSA signer; the contract also accepts ERC-1271 smart-wallet recipients.
 - Session expiry is computed with a 10 minute safety margin so a fast local clock cannot exceed the contract's 30-day maximum.
 - The contracts have been tested (Foundry unit, fuzz and invariant tests) but not independently audited.
