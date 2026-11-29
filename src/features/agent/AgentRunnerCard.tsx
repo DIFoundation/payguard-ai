@@ -19,6 +19,7 @@ import { tamperRequest, type TamperKind } from "@/lib/agent/attack";
 import { decodeSignedRequest, isConfiguredSettlement } from "@/lib/signatures/paymentRequest";
 import { QDAY, TUSD8, explorerTxUrl } from "@/constants/app";
 import { shortAddress } from "@/lib/utils";
+import { addPaymentRecord } from "@/lib/storage/local";
 import { updateAgentSession, useAgentSession } from "./agentSession";
 
 const STAGE_TEXT: Record<AgentStage, string> = {
@@ -67,6 +68,27 @@ export function AgentRunnerCard({ owner, settlement, agentAccount, onChanged }: 
   const wrongContract = !!request && !isConfiguredSettlement(request.verifyingContract);
   const canRun = !!publicClient && !!request && !wrongContract;
 
+  /** Keep a local note (purpose, reference) so History can label the on-chain payment. */
+  const remember = (txHash: string, requestHash: string) => {
+    if (!request) return;
+    addPaymentRecord({
+      id: crypto.randomUUID(),
+      kind: "confirmed",
+      recipient: request.recipient,
+      payer: owner,
+      amount: request.amount,
+      token: request.token,
+      purpose: request.purpose,
+      reference: request.reference,
+      requestNonce: request.nonce,
+      requestHash,
+      txHash,
+      settledVia: "settlement",
+      createdAt: Date.now(),
+      confirmedAt: Date.now(),
+    });
+  };
+
   const clearOutcome = () => {
     setResult(null);
     setError(null);
@@ -81,6 +103,7 @@ export function AgentRunnerCard({ owner, settlement, agentAccount, onChanged }: 
       const deps = buildAgentDeps(publicClient, agentWallet, settlement);
       const res = await settleAsAgentFlow(deps, owner, request, (s) => setStage(STAGE_TEXT[s]));
       setResult({ txHash: res.txHash, by: "agent" });
+      remember(res.txHash, res.requestHash);
       onChanged();
     } catch (e) {
       if (e instanceof AgentBlockedError && e.needsHuman) {
@@ -105,6 +128,7 @@ export function AgentRunnerCard({ owner, settlement, agentAccount, onChanged }: 
       );
       setEscalation(null);
       setResult({ txHash: res.txHash, by: "owner" });
+      remember(res.txHash, res.requestHash);
       onChanged();
     } catch (e) {
       setError(e instanceof SettlementFlowError ? e.message : explainSettlementError(e));

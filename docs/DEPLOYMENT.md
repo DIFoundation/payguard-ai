@@ -40,7 +40,7 @@ vercel deploy        # or connect the GitHub repo in the Vercel dashboard
 | `NEXT_PUBLIC_PAYGUARD_DEPLOY_BLOCK` | audit trail start block (default `4245204`) |
 | `NEXT_PUBLIC_QDAY_*`, `NEXT_PUBLIC_TUSD8_ADDRESS` | defaults provided |
 | `GEMINI_API_KEY` | server-only; enables `/api/assistant` |
-| `AI_MODEL` | optional |
+| `AI_MODEL` | optional; leave empty to try current Gemini models in order. A retired name (e.g. `gemini-2.0-flash`) is skipped automatically |
 
 `NEXT_PUBLIC_*` values are baked in at build time, so redeploy after changing them.
 

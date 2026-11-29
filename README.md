@@ -117,7 +117,8 @@ Connect a wallet on QDay Aevum Testnet. You need tQDAY for gas and tUSD8 to pay.
 | `NEXT_PUBLIC_PAYGUARD_DEPLOY_BLOCK` | browser | First block the audit trail scans (default `4245204`) |
 | `NEXT_PUBLIC_QDAY_CHAIN_ID` / `_RPC_URL` / `_EXPLORER_URL` | browser | Network settings (defaults provided) |
 | `NEXT_PUBLIC_TUSD8_ADDRESS` | browser | Token address (default provided) |
-| `GEMINI_API_KEY`, `AI_MODEL` | **server only** | Enables `/api/assistant`. Never exposed to the browser. |
+| `GEMINI_API_KEY` | **server only** | Enables `/api/assistant`. Never exposed to the browser. |
+| `AI_MODEL` | **server only** | Optional. Leave empty and the assistant tries current Gemini models in order, so a retired model cannot break it. |
 | `PRIVATE_KEY` | contracts only | Throwaway testnet key used by the deploy script |
 
 ## Try it
@@ -135,7 +136,7 @@ Connect a wallet on QDay Aevum Testnet. You need tQDAY for gas and tUSD8 to pay.
 | Suite | Command | Result |
 |---|---|---|
 | Contracts (unit, fuzz, invariants) | `cd contracts && forge test` | 48 passing |
-| Frontend (risk engine, EIP-712, settlement and agent flows) | `pnpm test` | 88 passing |
+| Frontend (risk engine, EIP-712, settlement and agent flows) | `pnpm test` | 153 passing |
 | Types and lint | `pnpm typecheck && pnpm lint` | clean |
 | Live end-to-end smoke test | `pnpm smoke` | 18 steps (verified on a local chain; run it on Aevum to produce `docs/LIVE_TRANSACTIONS.md`) |
 

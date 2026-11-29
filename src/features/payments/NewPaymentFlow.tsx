@@ -26,6 +26,7 @@ import { settleSignedRequest, type SettleStage } from "@/lib/blockchain/settlePa
 import { buildSettleDeps, type WriteContractFn } from "@/lib/blockchain/settleDeps";
 import { QDAY, SETTLEMENT_ADDRESS, explorerTxUrl } from "@/constants/app";
 import { addPaymentRecord, updatePaymentRecord } from "@/lib/storage/local";
+import { EMPTY_DRAFT, type PaymentDraft } from "./draftParams";
 
 type Stage = "compose" | "review" | "submitting" | "confirming" | "done" | "failed";
 
@@ -33,7 +34,7 @@ function newId() {
   return `pay_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function NewPaymentFlow() {
+export function NewPaymentFlow({ initialDraft = EMPTY_DRAFT }: { initialDraft?: PaymentDraft } = {}) {
   const wallet = usePayGuardWallet();
   const publicClient = usePublicClient({ chainId: QDAY.chainId });
   const { writeContractAsync } = useWriteContract();
@@ -43,10 +44,10 @@ export function NewPaymentFlow() {
   const [verifiedOnChain, setVerifiedOnChain] = useState(false);
 
   const [stage, setStage] = useState<Stage>("compose");
-  const [recipient, setRecipient] = useState("");
-  const [amountDisplay, setAmountDisplay] = useState("");
-  const [purpose, setPurpose] = useState("");
-  const [reference, setReference] = useState("");
+  const [recipient, setRecipient] = useState(initialDraft.recipient);
+  const [amountDisplay, setAmountDisplay] = useState(initialDraft.amount);
+  const [purpose, setPurpose] = useState(initialDraft.purpose);
+  const [reference, setReference] = useState(initialDraft.reference);
   const [requestRaw, setRequestRaw] = useState("");
   const [paymentId, setPaymentId] = useState<string | null>(null);
 
