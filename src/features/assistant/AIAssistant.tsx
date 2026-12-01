@@ -133,7 +133,7 @@ export function AIAssistant() {
               Add a signed request to explain (optional)
             </summary>
             <p className="mt-2 text-xs text-slate-500">
-              Paste a payment request. PayGuard verifies it first, and the assistant explains those real findings
+              Paste a payment link or JSON. PayGuard verifies it first, and the assistant explains those real findings
               instead of guessing.
             </p>
             <Textarea
@@ -149,7 +149,7 @@ export function AIAssistant() {
                   ? "Verifying…"
                   : verification.request
                     ? `Verification: ${verification.status.replaceAll("_", " ").toLowerCase()}`
-                    : "That is not a valid PayGuard v2 signed request."}
+                    : "That is not a valid PayGuard payment request."}
               </p>
             )}
           </details>

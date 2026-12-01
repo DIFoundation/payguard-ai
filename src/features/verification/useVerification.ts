@@ -4,10 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useReadContract, usePublicClient } from "wagmi";
 import { isAddress, type Address } from "viem";
 import {
-  decodeSignedRequest,
   recoverPaymentRequestSigner,
   isConfiguredSettlement,
 } from "@/lib/signatures/paymentRequest";
+import { parseRequestInput } from "@/lib/signatures/requestLink";
 import { evaluateRisk } from "@/lib/risk-engine/engine";
 import { registryAbi } from "@/lib/blockchain/wagmi";
 import { REGISTRY_ADDRESS, SETTLEMENT_ADDRESS, QDAY, TUSD8 } from "@/constants/app";
@@ -89,12 +89,12 @@ export function useVerification(input: VerificationInput): VerificationResult {
   // Parse the request once per raw input.
   const parsed = useMemo(() => {
     if (!input.requestRaw?.trim()) return { request: null, error: null };
-    const req = decodeSignedRequest(input.requestRaw);
+    const req = parseRequestInput(input.requestRaw);
     if (!req)
       return {
         request: null,
         error:
-          "Could not parse the payment request. Expected the JSON produced by PayGuard.",
+          "Could not read the payment request. Paste a PayGuard payment link, code, or JSON.",
       };
     return { request: req, error: null };
   }, [input.requestRaw]);

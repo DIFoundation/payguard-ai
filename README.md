@@ -21,6 +21,7 @@ tools either warn in a UI (which can be bypassed) or hand an agent a key or a la
 | **On-chain enforcement** | `PayGuardSettlement` re-verifies that signature inside the transaction. Change any field and the payment reverts. This is not a UI warning. |
 | **Agent mode** | An owner grants an agent a scoped permission: one token, a per-payment cap, a rolling 24h cap, an expiry (max 30 days), optional registered-recipients-only, and instant revocation. Above the cap the agent must ask the human. |
 | **Deterministic risk engine** | A versioned, non-LLM ruleset explains every finding with its evidence and recommended action. AI never decides risk. |
+| **Payment links and QR codes** | The signed request is packed into a ~290-character link. It lives in the URL fragment (never sent to a server). No copy-pasting JSON. |
 | **Audit trail** | Every grant, revocation and payment is an on-chain event, read straight from the chain. No database. |
 
 ## Architecture
@@ -55,7 +56,7 @@ sequenceDiagram
   participant S as PayGuardSettlement
   participant T as tUSD8
   R->>R: Sign PaymentRequest (EIP-712)
-  R->>P: Share signed request (JSON)
+  R->>P: Share payment link or QR code
   P->>P: Verify signature, fields, registry, risk report
   P->>S: checkRequest (free read, explains any rejection)
   P->>T: approve(exact amount)
@@ -123,10 +124,14 @@ Connect a wallet on QDay Aevum Testnet. You need tQDAY for gas and tUSD8 to pay.
 
 ## Try it
 
-1. **Recipient:** *Create Request* → sign a 50 tUSD8 request → copy the JSON.
-2. **Payer:** *New Payment* → paste it → review the verification and risk report → authorize.
-   PayGuard approves the exact amount, calls `settle`, and confirms the on-chain event before reporting success.
-3. **Tamper:** edit the amount or recipient in the JSON. Verification fails and the contract would revert.
+1. **Recipient:** *Create Request* → sign a 50 tUSD8 request → share the **payment link** or show the **QR code**
+   (or use WhatsApp / email / the phone share sheet). The page shows live status: *Waiting → Paid*, and lets you cancel.
+2. **Payer:** open the link (or scan the QR). The `/pay` page shows who you are paying and the amount, runs the
+   verification and risk report, and then you authorize. PayGuard approves the exact amount, calls `settle`, and
+   confirms the on-chain event before reporting success. You can also paste a link, a code, or the raw JSON into
+   *New Payment*, and the form fills itself in.
+3. **Tamper:** change one character of the link. It either fails to decode or the contract rejects it
+   (every single-bit change of a link was tested against the contract).
 4. **Agent:** open *Agent* → generate the demo agent → grant 100 per payment / 300 per 24h → paste a signed
    request → *Agent: pay this request*. Try 150 (the agent is blocked and you approve), run the
    *Compromised-agent demo*, then revoke and try again. Full script: [`docs/AGENT_MODE.md`](docs/AGENT_MODE.md).
@@ -136,7 +141,7 @@ Connect a wallet on QDay Aevum Testnet. You need tQDAY for gas and tUSD8 to pay.
 | Suite | Command | Result |
 |---|---|---|
 | Contracts (unit, fuzz, invariants) | `cd contracts && forge test` | 48 passing |
-| Frontend (risk engine, EIP-712, settlement and agent flows) | `pnpm test` | 153 passing |
+| Frontend (risk engine, EIP-712, settlement and agent flows) | `pnpm test` | 200 passing |
 | Types and lint | `pnpm typecheck && pnpm lint` | clean |
 | Live end-to-end smoke test | `pnpm smoke` | 18 steps (verified on a local chain; run it on Aevum to produce `docs/LIVE_TRANSACTIONS.md`) |
 

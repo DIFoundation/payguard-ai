@@ -3,19 +3,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSignTypedData } from "wagmi";
 import { parseUnits, type Address, isAddress } from "viem";
-import { Check, Copy, Download, Loader2, PenLine, ShieldCheck } from "lucide-react";
+import { Loader2, PenLine, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input, Field } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { usePayGuardWallet } from "@/hooks/usePayGuardWallet";
 import {
   buildPaymentRequestTypedData,
   requireSettlementAddress,
-  encodeSignedRequest,
   generateNonce,
 } from "@/lib/signatures/paymentRequest";
 import { TUSD8, QDAY } from "@/constants/app";
+import { SharePanel } from "./SharePanel";
 import type { PaymentRequestData, SignedPaymentRequest } from "@/types";
 
 export function RequestCreator() {
@@ -35,7 +34,6 @@ export function RequestCreator() {
     return () => clearTimeout(t);
   }, []);
   const [signed, setSigned] = useState<SignedPaymentRequest | null>(null);
-  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const amountBase = useMemo(() => {
@@ -87,26 +85,6 @@ export function RequestCreator() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Signing was rejected or failed.");
     }
-  };
-
-  const encoded = signed ? encodeSignedRequest(signed) : null;
-
-  const copy = async () => {
-    if (!encoded) return;
-    await navigator.clipboard.writeText(encoded);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
-
-  const download = () => {
-    if (!encoded) return;
-    const blob = new Blob([encoded], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `payguard-request-${Date.now()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
   };
 
   return (
@@ -175,41 +153,23 @@ export function RequestCreator() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Signed request</CardTitle>
-          <CardDescription>
-            Share this JSON with your payer. It is self-contained and verifiable offline.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          {signed && encoded ? (
-            <>
-              <div className="flex flex-wrap gap-2">
-                <Badge variant="verified">Signature attached</Badge>
-                <Badge variant="info">Chain {QDAY.chainId}</Badge>
-                <Badge variant="default">Nonce {nonce?.slice(0, 10)}…</Badge>
-              </div>
-              <pre className="max-h-64 overflow-auto rounded-lg border border-slate-800 bg-navy-950/70 p-3 text-xs text-slate-300">
-                {encoded}
-              </pre>
-              <div className="flex gap-2">
-                <Button variant="secondary" onClick={copy}>
-                  {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                  {copied ? "Copied" : "Copy JSON"}
-                </Button>
-                <Button variant="outline" onClick={download}>
-                  <Download className="h-4 w-4" /> Download
-                </Button>
-              </div>
-            </>
-          ) : (
+      {signed ? (
+        <SharePanel signed={signed} />
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle>Share this request</CardTitle>
+            <CardDescription>
+              After you sign, you get a payment link and a QR code to send to your payer.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
             <p className="py-8 text-center text-sm text-slate-500">
-              Sign a request to generate the portable JSON payload.
+              Sign a request to generate the link, the QR code, and live payment status.
             </p>
-          )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

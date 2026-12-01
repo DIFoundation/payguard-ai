@@ -3,7 +3,7 @@
 ## Commands
 
 ```bash
-pnpm test                        # Vitest (153 tests)
+pnpm test                        # Vitest (200 tests)
 pnpm typecheck                   # tsc --noEmit   (run `pnpm exec next typegen` once first)
 pnpm lint                        # ESLint
 pnpm build                       # production build
@@ -26,12 +26,17 @@ pnpm smoke                       # live end-to-end test against deployed contrac
 - **Invariants:** the settlement contract never holds tokens, and the recipient receives exactly what was settled, across random sequences including replays.
 - **Cross-language vector:** the contract's EIP-712 digest for a fixed request equals the digest computed by viem.
 
-## Frontend (Vitest, 153 tests)
+## Frontend (Vitest, 200 tests)
 
 - **EIP-712 (13):** sign and recover; every protected field breaks recovery; different contract breaks recovery; strict decoding of malformed input; the Solidity digest vector.
 - **Risk engine (13):** each rule and its severity, including unoverridable critical findings and "missing information is not negative evidence".
 - **Human settlement flow (14):** exact-amount approval, approval skipped when sufficient, every pre-flight rejection mapped to a plain-language message, digest-drift guard, failed approval, reverted settle, missing or mismatched `PaymentSettled` event.
 - **Agent policy mirror and form validation (24):** every block reason and its order, window rollover, 30-day expiry bound.
+- **Payment links (47):**
+  - *Compact codec (18):* a request packs into ~200 bytes (a ~290-character link). 300 random requests round-trip exactly; every truncation of a valid code is rejected; a decoded request still verifies against its real signature; a corrupted character either fails to decode or yields a different request; only the canonical encoding is accepted (padding bits and non-minimal numbers are rejected, so no two strings mean the same request); odd URL schemes, invalid UTF-8, a zero chain id and out-of-range amounts are rejected; links, fragments, bare codes and the old JSON are all accepted.
+  - *Request status (7):* open, paid, cancelled and expired, including the exact expiry second and "paid stays paid".
+  - *`/pay` page (5)* and *Share panel (17)* (React Testing Library): the link shown can be pasted back into the app and recovers the exact request; the QR code renders; copy, WhatsApp and email work; status labels; Cancel appears only for the recipient while the request is open and calls `cancelRequest` with the right nonce.
+  - Verified once against a real contract on a local chain: a decoded link settles on-chain and the status flips open to paid; a cancelled request is refused; and **every single-bit flip across all 195 bytes of a link** was either undecodable or reverted by the contract.
 - **AI assistant (58):** the Gemini wrapper against a mocked API (model fallback when a model is retired, rejected key, rate limit, timeout, malformed or fenced JSON, thought parts skipped), the API route (missing key, invalid input, schema validation, the key never appears in a response, the verification summary is forwarded as data), the draft guard (an address the AI invented is dropped, a changed amount is flagged, a non-tUSD8 token is flagged, a message with two addresses is flagged), the verification-summary builder, and query-parameter sanitising for the "open as payment draft" handoff (including rejecting, not truncating, an over-long address).
 - **History (7):** merging sent and received `PaymentSettled` events, agent labeling, ordering and de-duplication. Verified once against real events from a local chain, from both the payer's and the recipient's side.
 - **Audit trail (14):** row building and labeling (human vs agent payments, grants, revocations, ordering, missing fields), an in-memory agent session that never touches browser storage, and a log fetcher that halves the block range when an RPC rejects it. Verified once against real events from a local chain with the RPC capped at 7 blocks per query.

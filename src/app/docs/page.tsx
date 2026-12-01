@@ -11,8 +11,8 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
         <li>Copy <code>.env.example</code> to <code>.env.local</code> and fill in values.</li>
         <li><code>pnpm install && pnpm dev</code> — open http://localhost:3000.</li>
         <li>Connect a wallet on {QDAY.name}, get testnet tQDAY for gas, and tUSD8 for payments.</li>
-        <li>As a recipient: open <strong>Create Request</strong>, sign a payment request, share the JSON.</li>
-        <li>As a payer: open <strong>New Payment</strong>, paste the JSON, review verification + risk, then approve the exact amount and settle.</li>
+        <li>As a recipient: open <strong>Create Request</strong>, sign a payment request, then share the payment link or QR code. The page shows live status and lets you cancel.</li>
+        <li>As a payer: open the payment link (or scan the QR code), or paste a link or request into <strong>New Payment</strong>. Review verification + risk, then approve the exact amount and settle.</li>
         <li>For agents: open <strong>Agent</strong>, grant a permission with caps and an expiry, and let the agent pay signed requests. Revoke any time.</li>
       </ol>
     ),

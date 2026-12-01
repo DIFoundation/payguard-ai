@@ -31,14 +31,14 @@ large allowance and hope.
 | Demo: clear, reliable, verifiable on-chain | `docs/LIVE_TRANSACTIONS.md` (from `pnpm smoke`); every step links to the explorer; failures are asserted by exact error name |
 | Documentation | README with architecture diagrams, env vars, addresses, reproduction steps; `docs/` |
 | Innovation | Recipient-signed requests enforced on-chain, plus agent policies. A payment firewall for AI agents |
-| Technical quality and integration | EIP-712 + ERC-1271, nonces, reentrancy guard, exact-amount approvals, 48 Foundry tests (fuzz and invariants), 153 Vitest tests, cross-language digest tests |
+| Technical quality and integration | EIP-712 + ERC-1271, nonces, reentrancy guard, exact-amount approvals, 48 Foundry tests (fuzz and invariants), 200 Vitest tests, cross-language digest tests |
 | Real-world utility | Merchants and freelancers invoicing in stablecoins; finance teams; platforms giving agents payment authority |
 | Safety, trust and controls | Least privilege, caps, expiry, instant revoke, human approval above limits, audit trail, no custody, no admin keys |
 
 ## Demo script (about 5 minutes)
 
-1. Recipient signs a 50 tUSD8 request. Payer pastes it, sees the verification and risk report, and pays. Show the explorer link.
-2. Edit the amount in the JSON. Verification fails; the contract would revert.
+1. Recipient signs a 50 tUSD8 request and shows the **QR code**. The payer scans it, sees the verification and risk report, and pays. The recipient's screen flips from *Waiting* to *Paid*. Show the explorer link.
+2. Change one character of the link. It is rejected (it fails to decode, or the contract reverts it).
 3. Open *Agent*. Grant the agent 100 per payment and 300 per 24h. The agent pays a 50 request.
 4. A 150 request: the agent is blocked and the owner approves.
 5. Run the *Compromised-agent demo* and show the rejected transaction on the explorer.

@@ -27,6 +27,7 @@ import { buildSettleDeps, type WriteContractFn } from "@/lib/blockchain/settleDe
 import { QDAY, SETTLEMENT_ADDRESS, explorerTxUrl } from "@/constants/app";
 import { addPaymentRecord, updatePaymentRecord } from "@/lib/storage/local";
 import { EMPTY_DRAFT, type PaymentDraft } from "./draftParams";
+import { parseRequestInput } from "@/lib/signatures/requestLink";
 
 type Stage = "compose" | "review" | "submitting" | "confirming" | "done" | "failed";
 
@@ -34,7 +35,17 @@ function newId() {
   return `pay_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function NewPaymentFlow({ initialDraft = EMPTY_DRAFT }: { initialDraft?: PaymentDraft } = {}) {
+export function NewPaymentFlow({
+  initialDraft = EMPTY_DRAFT,
+  initialRequestRaw = "",
+  requestLocked = false,
+}: {
+  initialDraft?: PaymentDraft;
+  /** A payment link, code or JSON to load immediately (used by the /pay page). */
+  initialRequestRaw?: string;
+  /** Link mode: show a read-only summary of the request instead of editable fields. */
+  requestLocked?: boolean;
+} = {}) {
   const wallet = usePayGuardWallet();
   const publicClient = usePublicClient({ chainId: QDAY.chainId });
   const { writeContractAsync } = useWriteContract();
@@ -48,7 +59,7 @@ export function NewPaymentFlow({ initialDraft = EMPTY_DRAFT }: { initialDraft?: 
   const [amountDisplay, setAmountDisplay] = useState(initialDraft.amount);
   const [purpose, setPurpose] = useState(initialDraft.purpose);
   const [reference, setReference] = useState(initialDraft.reference);
-  const [requestRaw, setRequestRaw] = useState("");
+  const [requestRaw, setRequestRaw] = useState(initialRequestRaw);
   const [paymentId, setPaymentId] = useState<string | null>(null);
 
   const amountBase = useMemo(() => {
@@ -72,6 +83,21 @@ export function NewPaymentFlow({ initialDraft = EMPTY_DRAFT }: { initialDraft?: 
 
   // A pasted request must be fully verified before paying. Clear it to pay without protection.
   const requestPasted = requestRaw.trim().length > 0;
+  /** Pasting a request fills in the form, so there is nothing to retype (and nothing to get wrong). */
+  const onRequestChange = (value: string) => {
+    setRequestRaw(value);
+    const req = parseRequestInput(value);
+    if (req) {
+      setRecipient(req.recipient);
+      setAmountDisplay(formatUnits(BigInt(req.amount), TUSD8.decimals));
+      setPurpose(req.purpose);
+      setReference(req.reference);
+    }
+  };
+  const lockedRequest = useMemo(
+    () => (requestLocked ? parseRequestInput(requestRaw) : null),
+    [requestLocked, requestRaw],
+  );
   const requestVerified =
     verification.status === "VERIFIED_PAYMENT_REQUEST" && !!verification.request;
   const settlementReady = !!SETTLEMENT_ADDRESS && isAddress(SETTLEMENT_ADDRESS);
@@ -257,10 +283,57 @@ export function NewPaymentFlow({ initialDraft = EMPTY_DRAFT }: { initialDraft?: 
                 <CardHeader>
                   <CardTitle>Payment details</CardTitle>
                   <CardDescription>
-                    Enter the payment manually or import a signed PayGuard payment request.
+                    {requestLocked
+                      ? "Review the payment request you were sent. Every protected field is verified before you pay."
+                      : "Paste a payment link or request to pay it with protection, or enter the details manually."}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-4">
+                  {requestLocked && (
+                    lockedRequest ? (
+                      <dl className="grid gap-3 rounded-lg border border-slate-800 bg-navy-950/50 p-4 text-sm sm:grid-cols-2">
+                        <div className="sm:col-span-2">
+                          <dt className="text-xs text-slate-500">Paying to (full address)</dt>
+                          <dd className="break-all font-mono text-slate-100">{lockedRequest.recipient}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-slate-500">Amount</dt>
+                          <dd className="text-lg font-semibold text-white">
+                            {formatUnits(BigInt(lockedRequest.amount), TUSD8.decimals)} {TUSD8.symbol}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-slate-500">Expires</dt>
+                          <dd className="text-slate-200">{new Date(Number(lockedRequest.expiresAt) * 1000).toLocaleString()}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-slate-500">Purpose</dt>
+                          <dd className="text-slate-200">{lockedRequest.purpose || "None given"}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-slate-500">Reference</dt>
+                          <dd className="text-slate-200">{lockedRequest.reference || "None given"}</dd>
+                        </div>
+                      </dl>
+                    ) : (
+                      <p className="rounded-lg border border-danger-500/30 bg-danger-500/10 p-4 text-sm text-danger-400">
+                        This link is not a valid PayGuard payment request. Ask the recipient to send it again.
+                      </p>
+                    )
+                  )}
+                  {!requestLocked && (
+                    <>
+                  <Field
+                    label="Payment link or signed request (recommended)"
+                    hint="Paste the link, code, or JSON from the recipient. The form fills itself in, and any change to a protected field fails verification."
+                  >
+                    <Textarea
+                      value={requestRaw}
+                      onChange={(e) => onRequestChange(e.target.value)}
+                      placeholder="https://…/pay#r=…  (or the JSON)"
+                      className="min-h-28 font-mono text-xs"
+                    />
+                  </Field>
                   <Field label="Recipient address" hint="The wallet that will receive tUSD8.">
                     <Input
                       value={recipient}
@@ -292,18 +365,8 @@ export function NewPaymentFlow({ initialDraft = EMPTY_DRAFT }: { initialDraft?: 
                       <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="INV-1042" />
                     </Field>
                   </div>
-
-                  <Field
-                    label="Signed payment request (optional but recommended)"
-                    hint="Paste the JSON produced by 'Create payment request'. Any change to protected fields fails verification."
-                  >
-                    <Textarea
-                      value={requestRaw}
-                      onChange={(e) => setRequestRaw(e.target.value)}
-                      placeholder='{"v":2,"recipient":"0x…",…}'
-                      className="min-h-28 font-mono text-xs"
-                    />
-                  </Field>
+                    </>
+                  )}
 
                   <div className="flex flex-wrap items-center gap-3">
                     <Button onClick={goReview} disabled={!canReview} size="lg">

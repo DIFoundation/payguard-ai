@@ -16,7 +16,8 @@ import { buildAgentDeps, buildSettleDeps, type WriteContractFn } from "@/lib/blo
 import { qdayChain } from "@/lib/blockchain/chains";
 import { AgentBlockedError, settleAsAgentFlow, type AgentStage } from "@/lib/agent/agentSettle";
 import { tamperRequest, type TamperKind } from "@/lib/agent/attack";
-import { decodeSignedRequest, isConfiguredSettlement } from "@/lib/signatures/paymentRequest";
+import { isConfiguredSettlement } from "@/lib/signatures/paymentRequest";
+import { parseRequestInput } from "@/lib/signatures/requestLink";
 import { QDAY, TUSD8, explorerTxUrl } from "@/constants/app";
 import { shortAddress } from "@/lib/utils";
 import { addPaymentRecord } from "@/lib/storage/local";
@@ -56,7 +57,7 @@ export function AgentRunnerCard({ owner, settlement, agentAccount, onChanged }: 
   const [broadcast, setBroadcast] = useState(false);
   const [attack, setAttack] = useState<AttackState>({ state: "idle" });
 
-  const request = useMemo(() => decodeSignedRequest(requestRaw), [requestRaw]);
+  const request = useMemo(() => parseRequestInput(requestRaw), [requestRaw]);
   const agentWallet = useMemo(
     () =>
       agentAccount
@@ -204,13 +205,13 @@ export function AgentRunnerCard({ owner, settlement, agentAccount, onChanged }: 
               clearOutcome();
               setAttack({ state: "idle" });
             }}
-            placeholder='{"v":2,"recipient":"0x…",…}  (create one on the Create Request page)'
+            placeholder="Paste a payment link or JSON (create one on the Create Request page)"
             spellCheck={false}
             className="min-h-28 font-mono text-xs"
           />
 
           {requestRaw.trim() && !request && (
-            <p className="text-sm text-danger-400">This is not a valid PayGuard v2 signed request.</p>
+            <p className="text-sm text-danger-400">This is not a valid PayGuard payment request (link, code, or JSON).</p>
           )}
           {wrongContract && (
             <p className="text-sm text-danger-400">
