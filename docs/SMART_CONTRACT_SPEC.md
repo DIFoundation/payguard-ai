@@ -62,6 +62,31 @@ Errors: `RequestExpired`, `WrongChain`, `WrongPayer`, `InvalidRequest`, `NonceAl
 
 ---
 
+## PayGuardInbox (optional)
+
+`contracts/src/PayGuardInbox.sol`. A public delivery channel for recipient-signed requests. It holds no funds, has
+no owner or admin, and **stores nothing**: it checks a request and emits an event.
+
+| Function | Who | Behavior |
+|---|---|---|
+| `publish(request, signature)` | the request's recipient | Reverts unless `msg.sender == recipient` (`NotRecipient`), the reference is at most 64 bytes and the purpose at most 140 bytes (`TextTooLong`), and `PayGuardSettlement.checkRequest` says the request could be paid right now (`RequestRejected(status)`: expired, wrong chain, cancelled, already paid or bad signature). Then emits `RequestPublished` |
+
+`RequestPublished(requestHash indexed, recipient indexed, payer indexed, token, amount, expiresAt, nonce, paymentRef, purpose, signature)`
+carries every signed field (`chainId` is implied: the settlement contract requires it to equal the current chain).
+`payer == address(0)` means the request is open to anyone.
+
+**Why events and not storage.** A request is about 600 bytes. Storing it would cost roughly 20 to 30 times more gas
+than emitting it, and nothing on-chain needs to read it back. Paid and cancelled status already lives in
+`PayGuardSettlement`, so nothing is duplicated. Readers filter the log by the indexed `payer`.
+
+**Properties**
+- Only the recipient can publish, so a spammer pays gas for every item and cannot forge someone else's request.
+- Publishing does not change settlement state: the request stays payable, cancellable, and unconsumed.
+- Publishing is **public and permanent**. Amount, purpose and payer are visible to everyone. Recipients who want
+  privacy share the link or QR code instead. `cancelRequest` still stops a published request from being paid.
+- The same request may be published more than once. Readers de-duplicate by request hash.
+- It is a separate contract: deploying it does not touch `PayGuardSettlement` or its proof transactions.
+
 ## PayGuardRegistry
 
 `contracts/src/PayGuardRegistry.sol`. A minimal opt-in registry of wallets that registered as PayGuard recipients.

@@ -67,7 +67,7 @@ export function useRequestStatus(req: SignedPaymentRequest | null): RequestStatu
     let cancelled = false;
     const event = getAbiItem({ abi: settlementAbi, name: "PaymentSettled" });
     (async () => {
-      const latest = await publicClient.getBlockNumber();
+      const latest = await publicClient.getBlockNumber({ cacheTime: 0 });
       const logs = await fetchLogsInRanges(
         (a, b) => publicClient.getLogs({ address: settlement, event, args: { requestHash }, fromBlock: a, toBlock: b }),
         SETTLEMENT_DEPLOY_BLOCK,

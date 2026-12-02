@@ -22,6 +22,7 @@ tools either warn in a UI (which can be bypassed) or hand an agent a key or a la
 | **Agent mode** | An owner grants an agent a scoped permission: one token, a per-payment cap, a rolling 24h cap, an expiry (max 30 days), optional registered-recipients-only, and instant revocation. Above the cap the agent must ask the human. |
 | **Deterministic risk engine** | A versioned, non-LLM ruleset explains every finding with its evidence and recommended action. AI never decides risk. |
 | **Payment links and QR codes** | The signed request is packed into a ~290-character link. It lives in the URL fragment (never sent to a server). No copy-pasting JSON. |
+| **Inbox delivery (optional)** | A recipient can publish a signed request on-chain. It appears in the payer's New Payment page (if it names a payer), or on an opt-in public board. Unknown senders are collapsed like a spam folder. An agent can then clear the invoices that fit its policy. |
 | **Audit trail** | Every grant, revocation and payment is an on-chain event, read straight from the chain. No database. |
 
 ## Architecture
@@ -43,6 +44,8 @@ flowchart LR
   UI --> SIG --> RISK --> FLOW
   FLOW -->|"approve exact amount, settle, settleAsAgent"| SET
   SET -->|"isRegistered"| REG
+  INB["PayGuardInbox (optional)"] -->|"checkRequest"| SET
+  FLOW -.->|"publish request"| INB
   SET -->|"transferFrom payer to recipient"| TOK
   UI -.->|"draft only, no signing power"| AI
 ```
@@ -91,6 +94,7 @@ flowchart TD
 |---|---|
 | PayGuardSettlement | `0x76B28d8A0e95dBF90eDE0cB4C709e6dE30b761C0` |
 | PayGuardRegistry | `0x94766448920032f9Cb892e277731F77164512B66` |
+| PayGuardInbox (optional) | *not deployed yet*: see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). The app hides inbox features until `NEXT_PUBLIC_PAYGUARD_INBOX` is set. |
 | tUSD8 (existing token) | `0x456569838f1d43009A91ebA4263147Afd7233483` |
 
 Explorer: https://explorer-test.qday.info. Deploy transactions and source-verification steps are in
@@ -116,6 +120,8 @@ Connect a wallet on QDay Aevum Testnet. You need tQDAY for gas and tUSD8 to pay.
 | `NEXT_PUBLIC_PAYGUARD_SETTLEMENT` | browser | Deployed `PayGuardSettlement` address. Required for protected payments and agent mode. |
 | `NEXT_PUBLIC_PAYGUARD_REGISTRY` | browser | Deployed `PayGuardRegistry` address |
 | `NEXT_PUBLIC_PAYGUARD_DEPLOY_BLOCK` | browser | First block the audit trail scans (default `4245204`) |
+| `NEXT_PUBLIC_PAYGUARD_INBOX` | browser | Optional. Deployed `PayGuardInbox` address. Enables publishing and the inbox. |
+| `NEXT_PUBLIC_PAYGUARD_INBOX_DEPLOY_BLOCK` | browser | Optional. Block the inbox was deployed in (defaults to the settlement block). |
 | `NEXT_PUBLIC_QDAY_CHAIN_ID` / `_RPC_URL` / `_EXPLORER_URL` | browser | Network settings (defaults provided) |
 | `NEXT_PUBLIC_TUSD8_ADDRESS` | browser | Token address (default provided) |
 | `GEMINI_API_KEY` | **server only** | Enables `/api/assistant`. Never exposed to the browser. |
@@ -132,7 +138,10 @@ Connect a wallet on QDay Aevum Testnet. You need tQDAY for gas and tUSD8 to pay.
    *New Payment*, and the form fills itself in.
 3. **Tamper:** change one character of the link. It either fails to decode or the contract rejects it
    (every single-bit change of a link was tested against the contract).
-4. **Agent:** open *Agent* → generate the demo agent → grant 100 per payment / 300 per 24h → paste a signed
+4. **Inbox (optional):** on the Request page, *Publish to inbox* delivers the request on-chain. The payer sees it under
+   *Payment requests* in New Payment (or on the *Public* tab if it names no payer). In *Agent*, the **Agent inbox** lists
+   invoices addressed to you and lets the agent pay every one that fits its policy.
+5. **Agent:** open *Agent* → generate the demo agent → grant 100 per payment / 300 per 24h → paste a signed
    request → *Agent: pay this request*. Try 150 (the agent is blocked and you approve), run the
    *Compromised-agent demo*, then revoke and try again. Full script: [`docs/AGENT_MODE.md`](docs/AGENT_MODE.md).
 
@@ -140,8 +149,8 @@ Connect a wallet on QDay Aevum Testnet. You need tQDAY for gas and tUSD8 to pay.
 
 | Suite | Command | Result |
 |---|---|---|
-| Contracts (unit, fuzz, invariants) | `cd contracts && forge test` | 48 passing |
-| Frontend (risk engine, EIP-712, settlement and agent flows) | `pnpm test` | 200 passing |
+| Contracts (unit, fuzz, invariants) | `cd contracts && forge test` | 66 passing |
+| Frontend (risk engine, EIP-712, settlement and agent flows) | `pnpm test` | 263 passing |
 | Types and lint | `pnpm typecheck && pnpm lint` | clean |
 | Live end-to-end smoke test | `pnpm smoke` | 18 steps (verified on a local chain; run it on Aevum to produce `docs/LIVE_TRANSACTIONS.md`) |
 
@@ -151,7 +160,7 @@ never silently drift apart. See [`docs/TESTING.md`](docs/TESTING.md).
 ## Integration with QDay
 
 - Runs on Aevum Testnet (chain 44005) and settles real tUSD8 transfers.
-- Two deployed contracts, EVM target `paris` for compatibility.
+- Two deployed contracts (plus an optional third, the inbox), EVM target `paris` for compatibility.
 - Not integrated: ERC-8004, ERC-4337 and x402. We could not confirm deployed Aevum endpoints for these and did
   not invent any. `PayGuardSettlement`'s scoped, expiring, revocable policy is the equivalent of a session key
   without needing a smart-account stack.
@@ -187,7 +196,7 @@ Details: [`docs/SECURITY.md`](docs/SECURITY.md).
 
 ```
 src/app/          routes: dashboard, new-payment, verify, request, agent, assistant, history, register, settings, public pages
-src/features/     payments, agent, recipients, verification, risk, assistant, wallet
+src/features/     payments, agent, inbox, history, recipients, verification, risk, assistant, wallet
 src/lib/          blockchain (ABIs, settlement flow), agent (policy, agent flow), signatures, risk-engine, storage
 contracts/        PayGuardRegistry + PayGuardSettlement, Foundry tests, deploy script
 scripts/          smoke-test.mjs (live end-to-end proof), export-abi.mjs

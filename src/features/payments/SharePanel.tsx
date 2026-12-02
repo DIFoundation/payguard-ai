@@ -11,6 +11,7 @@ import {
   Clock,
   Copy,
   Download,
+  Globe,
   ExternalLink,
   Loader2,
   Mail,
@@ -24,10 +25,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { usePayGuardWallet } from "@/hooks/usePayGuardWallet";
 import { settlementAbi } from "@/lib/blockchain/settlementAbi";
-import { explainSettlementError } from "@/lib/blockchain/settlement";
+import { inboxAbi } from "@/lib/blockchain/inboxAbi";
+import { fitsInbox } from "@/features/inbox/format";
+import { useInboxPublication } from "@/features/inbox/useInboxPublication";
+import { explainSettlementError, toContractRequest } from "@/lib/blockchain/settlement";
+import { requestData } from "@/lib/blockchain/settlePayment";
 import { buildRequestLink } from "@/lib/signatures/requestLink";
 import { encodeSignedRequest } from "@/lib/signatures/paymentRequest";
-import { QDAY, TUSD8, explorerTxUrl } from "@/constants/app";
+import { INBOX_ADDRESS, QDAY, TUSD8, explorerTxUrl } from "@/constants/app";
 import { shortAddress } from "@/lib/utils";
 import { STATE_LABEL } from "./requestStatus";
 import { useRequestStatus } from "./useRequestStatus";
@@ -43,6 +48,9 @@ export function SharePanel({ signed }: { signed: SignedPaymentRequest }) {
   const [copied, setCopied] = useState<"link" | "json" | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
+  const publication = useInboxPublication(status.requestHash);
 
   // Built from the current origin, so it works on localhost and on the deployed site alike.
   const link = useMemo(() => buildRequestLink(window.location.origin, signed), [signed]);
@@ -70,6 +78,24 @@ export function SharePanel({ signed }: { signed: SignedPaymentRequest }) {
     a.download = `payguard-request-${Date.now()}.json`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const publish = async () => {
+    if (!publicClient || !wallet.address || !INBOX_ADDRESS) return;
+    setPublishError(null);
+    setPublishing(true);
+    try {
+      const args = [toContractRequest(requestData(signed)), signed.signature as Hex] as const;
+      // Simulate first: a rejection (expired, wrong signature, too long...) is explained before any gas is spent.
+      await publicClient.simulateContract({ address: INBOX_ADDRESS, abi: inboxAbi, functionName: "publish", args, account: wallet.address });
+      const hash = await writeContractAsync({ address: INBOX_ADDRESS, abi: inboxAbi, functionName: "publish", args, chainId: QDAY.chainId });
+      await publicClient.waitForTransactionReceipt({ hash });
+      publication.refresh();
+    } catch (e) {
+      setPublishError(explainSettlementError(e));
+    } finally {
+      setPublishing(false);
+    }
   };
 
   const cancel = async () => {
@@ -211,6 +237,45 @@ export function SharePanel({ signed }: { signed: SignedPaymentRequest }) {
           </div>
         </div>
         {cancelError && <p className="text-sm text-danger-400">{cancelError}</p>}
+
+        {INBOX_ADDRESS && isRecipient && isOpen && (
+          <div className="flex flex-col gap-2 rounded-lg border border-slate-800 bg-navy-950/40 p-3 text-sm" data-testid="publish-section">
+            <p className="font-medium text-slate-200">Deliver through the inbox (optional)</p>
+            <p className="text-xs text-slate-400">
+              {signed.payer.toLowerCase() === "0x0000000000000000000000000000000000000000"
+                ? "This request has no specific payer, so it would appear on the public requests board."
+                : `It will appear in ${shortAddress(signed.payer)}'s New Payment page.`}
+            </p>
+            <p className="flex items-start gap-2 text-xs text-caution-400">
+              <Globe className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              Publishing is public and permanent: the amount, purpose and payer are visible to everyone on-chain. You
+              can still cancel the request so it can no longer be paid. For privacy, share the link or QR instead.
+            </p>
+            {publication.published ? (
+              <p className="flex items-center gap-2 text-xs text-verified-400">
+                <CheckCircle2 className="h-3.5 w-3.5" /> Published to the inbox
+                {publication.txHash && (
+                  <a href={explorerTxUrl(publication.txHash)} target="_blank" rel="noreferrer" className="underline">
+                    view transaction
+                  </a>
+                )}
+              </p>
+            ) : !fitsInbox(signed.reference, signed.purpose) ? (
+              <p className="text-xs text-slate-500">
+                The reference (max 64 bytes) or purpose (max 140 bytes) is too long to publish. Share the link instead,
+                or sign a shorter request.
+              </p>
+            ) : (
+              <div>
+                <Button size="sm" variant="secondary" onClick={publish} disabled={publishing || publication.checking}>
+                  {publishing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Globe className="h-3.5 w-3.5" />}
+                  Publish to inbox
+                </Button>
+              </div>
+            )}
+            {publishError && <p className="text-xs text-danger-400">{publishError}</p>}
+          </div>
+        )}
 
         <details className="rounded-lg border border-slate-800 bg-navy-950/40 p-3 text-sm">
           <summary className="cursor-pointer text-slate-400">Advanced: raw JSON</summary>

@@ -27,7 +27,8 @@ import { buildSettleDeps, type WriteContractFn } from "@/lib/blockchain/settleDe
 import { QDAY, SETTLEMENT_ADDRESS, explorerTxUrl } from "@/constants/app";
 import { addPaymentRecord, updatePaymentRecord } from "@/lib/storage/local";
 import { EMPTY_DRAFT, type PaymentDraft } from "./draftParams";
-import { parseRequestInput } from "@/lib/signatures/requestLink";
+import { encodeRequestCode, parseRequestInput } from "@/lib/signatures/requestLink";
+import { InboxPanel } from "@/features/inbox/InboxPanel";
 
 type Stage = "compose" | "review" | "submitting" | "confirming" | "done" | "failed";
 
@@ -279,6 +280,14 @@ export function NewPaymentFlow({
         <AnimatePresence mode="wait">
           {stage === "compose" && (
             <motion.div key="compose" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
+              {!requestLocked && (
+                <div className="mb-6">
+                  <InboxPanel
+                    address={wallet.address as Address | undefined}
+                    onSelect={(req) => onRequestChange(encodeRequestCode(req))}
+                  />
+                </div>
+              )}
               <Card>
                 <CardHeader>
                   <CardTitle>Payment details</CardTitle>

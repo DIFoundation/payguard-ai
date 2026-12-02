@@ -26,7 +26,7 @@ export function useOnChainPayments(address?: Address) {
     const event = getAbiItem({ abi: settlementAbi, name: "PaymentSettled" });
     (async () => {
       try {
-        const latest = await publicClient.getBlockNumber();
+        const latest = await publicClient.getBlockNumber({ cacheTime: 0 });
         const [sent, received] = await Promise.all([
           fetchLogsInRanges(
             (a, b) => publicClient.getLogs({ address: settlement, event, args: { payer: address }, fromBlock: a, toBlock: b }),

@@ -7,7 +7,7 @@ const ITEMS = [
   {
     icon: <FileSignature className="h-5 w-5" />,
     title: "1. Recipient creates a signed request",
-    body: "The payee fills in recipient, optional intended payer, chain, token, amount (base units), reference, purpose, expiry, and a random nonce, then signs the EIP-712 typed data with their wallet. The signature is bound to one chain and one PayGuardSettlement contract. The result is a short payment link and QR code (the request travels in the part of the URL after the #, which browsers never send to a server). The raw JSON remains available under Advanced.",
+    body: "The payee fills in recipient, optional intended payer, chain, token, amount (base units), reference, purpose, expiry, and a random nonce, then signs the EIP-712 typed data with their wallet. The signature is bound to one chain and one PayGuardSettlement contract. The result is a short payment link and QR code (the request travels in the part of the URL after the #, which browsers never send to a server). The raw JSON remains available under Advanced. Recipients can also publish a request on-chain (optional): it then appears in the payer's New Payment page, and an agent can clear the invoices that fit its policy.",
   },
   {
     icon: <BadgeCheck className="h-5 w-5" />,

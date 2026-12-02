@@ -97,6 +97,11 @@ describe("SharePanel", () => {
     expect(document.querySelector("pre")!.textContent).toContain(req.signature);
   });
 
+  it("shows no publish option when the inbox is not configured", async () => {
+    render(<SharePanel signed={await signed()} />);
+    expect(screen.queryByTestId("publish-section")).toBeNull();
+  });
+
   describe("live status", () => {
     it("open: waiting for payment", async () => {
       render(<SharePanel signed={await signed()} />);

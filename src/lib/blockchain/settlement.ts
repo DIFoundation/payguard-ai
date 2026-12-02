@@ -67,6 +67,10 @@ export const SETTLEMENT_ERROR_MESSAGES: Record<string, string> = {
     "The agent may only pay PayGuard-registered recipients, and this one is not registered.",
   InvalidPolicy:
     "Invalid agent permission (check limits, token, and an expiry within 30 days).",
+  NotRecipient: "Only the wallet that signed a request can publish it.",
+  TextTooLong:
+    "The reference (max 64 bytes) or purpose (max 140 bytes) is too long to publish. Shorten it and sign again.",
+  RequestRejected: "The settlement contract would not accept this request, so it cannot be published.",
   ReentrancyGuardReentrantCall: "Blocked a re-entrant call.",
   ERC20InsufficientAllowance:
     "Token allowance is too low. Approve at least the payment amount first.",
@@ -79,6 +83,13 @@ export function explainSettlementError(err: unknown): string {
     const reverted = err.walk((e) => e instanceof ContractFunctionRevertedError);
     if (reverted instanceof ContractFunctionRevertedError) {
       const name = reverted.data?.errorName;
+      // The inbox says WHY a publish was rejected (expired, cancelled, already paid, bad signature...).
+      if (name === "RequestRejected") {
+        const code = Number((reverted.data?.args as readonly unknown[] | undefined)?.[0]);
+        const status = SETTLEMENT_STATUS[code];
+        const key = status && status !== "Ok" ? STATUS_TO_ERROR[status] : undefined;
+        if (key && SETTLEMENT_ERROR_MESSAGES[key]) return `Cannot publish: ${SETTLEMENT_ERROR_MESSAGES[key]}`;
+      }
       if (name && SETTLEMENT_ERROR_MESSAGES[name]) return SETTLEMENT_ERROR_MESSAGES[name];
     }
     if (/user rejected|denied transaction/i.test(err.message)) {

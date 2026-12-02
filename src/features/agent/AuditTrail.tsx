@@ -34,7 +34,7 @@ export function AuditTrail({
     (async () => {
       try {
         // RPCs often cap eth_getLogs ranges, so shrink the range automatically if one is rejected.
-        const latest = await publicClient.getBlockNumber();
+        const latest = await publicClient.getBlockNumber({ cacheTime: 0 });
         const [granted, revoked, paid] = await Promise.all([
           fetchLogsInRanges(
             (a, b) =>

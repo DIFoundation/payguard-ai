@@ -31,7 +31,7 @@ large allowance and hope.
 | Demo: clear, reliable, verifiable on-chain | `docs/LIVE_TRANSACTIONS.md` (from `pnpm smoke`); every step links to the explorer; failures are asserted by exact error name |
 | Documentation | README with architecture diagrams, env vars, addresses, reproduction steps; `docs/` |
 | Innovation | Recipient-signed requests enforced on-chain, plus agent policies. A payment firewall for AI agents |
-| Technical quality and integration | EIP-712 + ERC-1271, nonces, reentrancy guard, exact-amount approvals, 48 Foundry tests (fuzz and invariants), 200 Vitest tests, cross-language digest tests |
+| Technical quality and integration | EIP-712 + ERC-1271, nonces, reentrancy guard, exact-amount approvals, 66 Foundry tests (fuzz and invariants), 263 Vitest tests, cross-language digest tests |
 | Real-world utility | Merchants and freelancers invoicing in stablecoins; finance teams; platforms giving agents payment authority |
 | Safety, trust and controls | Least privilege, caps, expiry, instant revoke, human approval above limits, audit trail, no custody, no admin keys |
 

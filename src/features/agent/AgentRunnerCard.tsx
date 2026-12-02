@@ -20,7 +20,7 @@ import { isConfiguredSettlement } from "@/lib/signatures/paymentRequest";
 import { parseRequestInput } from "@/lib/signatures/requestLink";
 import { QDAY, TUSD8, explorerTxUrl } from "@/constants/app";
 import { shortAddress } from "@/lib/utils";
-import { addPaymentRecord } from "@/lib/storage/local";
+import { rememberSettlement } from "./rememberPayment";
 import { updateAgentSession, useAgentSession } from "./agentSession";
 
 const STAGE_TEXT: Record<AgentStage, string> = {
@@ -69,25 +69,8 @@ export function AgentRunnerCard({ owner, settlement, agentAccount, onChanged }: 
   const wrongContract = !!request && !isConfiguredSettlement(request.verifyingContract);
   const canRun = !!publicClient && !!request && !wrongContract;
 
-  /** Keep a local note (purpose, reference) so History can label the on-chain payment. */
   const remember = (txHash: string, requestHash: string) => {
-    if (!request) return;
-    addPaymentRecord({
-      id: crypto.randomUUID(),
-      kind: "confirmed",
-      recipient: request.recipient,
-      payer: owner,
-      amount: request.amount,
-      token: request.token,
-      purpose: request.purpose,
-      reference: request.reference,
-      requestNonce: request.nonce,
-      requestHash,
-      txHash,
-      settledVia: "settlement",
-      createdAt: Date.now(),
-      confirmedAt: Date.now(),
-    });
+    if (request) rememberSettlement(request, owner, txHash, requestHash);
   };
 
   const clearOutcome = () => {

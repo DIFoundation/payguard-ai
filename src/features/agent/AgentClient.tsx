@@ -13,6 +13,7 @@ import { QDAY, SETTLEMENT_ADDRESS } from "@/constants/app";
 import { shortAddress } from "@/lib/utils";
 import { PolicyCard } from "./PolicyCard";
 import { AgentRunnerCard } from "./AgentRunnerCard";
+import { AgentInboxCard } from "./AgentInboxCard";
 import { AuditTrail } from "./AuditTrail";
 import { updateAgentSession, useAgentSession } from "./agentSession";
 
@@ -161,6 +162,16 @@ export function AgentClient() {
         agentInput={agentInput}
         onAgentInputChange={(v) => updateAgentSession({ agentInput: v })}
         onChanged={() => setAuditKey((k) => k + 1)}
+      />
+
+      <AgentInboxCard
+        owner={owner}
+        settlement={settlement}
+        agentAccount={agentAccount}
+        onChanged={() => {
+          setAuditKey((k) => k + 1);
+          wallet.refetchBalances();
+        }}
       />
 
       <AgentRunnerCard

@@ -40,6 +40,14 @@ on the Agent page shows this live, and can broadcast the rejected transaction so
    human payment.
 6. The **audit trail** lists grants, revocations and payments straight from chain events.
 
+## Agent inbox: invoices arrive, the agent clears them
+A recipient can publish a signed request to `PayGuardInbox`. If it names the owner as payer, it shows up in the **Agent inbox**
+on the Agent page, with its status read from `PayGuardSettlement`. For each open invoice the app shows whether the owner's policy
+lets the agent pay it, accounting for the running daily total: invoices are considered soonest-expiry first, so the budget is spent
+on the most urgent ones. **Pay N with agent** pays the eligible ones one at a time. A failure on one invoice does not stop the others.
+Anything above a cap, outside the token or registered-only rule, or over the daily budget waits for the owner, who can approve it
+with **Pay as owner**. The contract still enforces every limit on each payment, so the list is only a preview.
+
 ## Demo script (3 to 5 minutes)
 1. Grant the agent: 100 per payment, 300 per 24h, 7 days.
 2. Recipient signs a 50 tUSD8 invoice. The agent pays it. Show the tx and the audit trail.
