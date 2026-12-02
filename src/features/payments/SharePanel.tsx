@@ -205,7 +205,7 @@ export function SharePanel({ signed }: { signed: SignedPaymentRequest }) {
           >
             <QRCodeSVG value={link} size={176} level="M" marginSize={0} />
           </div>
-          <div className="flex min-w-[10rem] flex-col gap-2">
+          <div className="flex min-w-40 flex-col gap-2">
             {canNativeShare && (
               <Button
                 variant="secondary"
