@@ -14,7 +14,7 @@ in `PayGuardSettlement`, and the contract enforces it on every call to `settleAs
 | Only pays requests the **recipient signed** (EIP-712: recipient, amount, token, payer, expiry, nonce) | `InvalidSignature` |
 | One token only (tUSD8) | `TokenNotAllowed` |
 | Per-payment cap; above it the agent must ask the human | `ExceedsPerTxCap` |
-| Rolling 24h cap | `ExceedsDailyCap` |
+| 24-hour cap (fixed window from the first spend) | `ExceedsDailyCap` |
 | Session expiry (max 30 days) | `PolicyExpired` |
 | Optional: registered recipients only | `RecipientNotRegistered` |
 | Instant revocation by the owner | `revokeAgent` → `NoActivePolicy` |

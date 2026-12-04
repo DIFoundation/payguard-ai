@@ -67,7 +67,7 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
     body: (
       <p>
         An owner grants an agent a policy in <code>PayGuardSettlement</code>: one token, a per-payment cap, a
-        rolling 24-hour cap, an expiry of at most 30 days, and optionally registered recipients only. The agent
+        24-hour spending cap (a fixed window that starts at the first spend), an expiry of at most 30 days, and optionally registered recipients only. The agent
         calls <code>settleAsAgent</code> and can only pay requests the recipient signed, so altering the recipient
         or amount invalidates the signature. Above its cap the agent must ask the owner. <code>revokeAgent</code>{" "}
         takes effect immediately. The token allowance you set is only a ceiling; the policy is the real control.

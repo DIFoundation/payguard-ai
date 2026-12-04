@@ -40,7 +40,7 @@ export type AgentPreview =
       needsHuman: boolean;
     };
 
-/** Budget left in the current rolling 24h window. */
+/** Budget left in the current 24h window (a fixed window that starts at the first spend). */
 export function remainingDaily(policy: AgentPolicy, usage: AgentUsage, nowSec: bigint): bigint {
   if (nowSec >= usage.windowStart + WINDOW_SECONDS) return policy.dailyCap;
   return usage.spent >= policy.dailyCap ? 0n : policy.dailyCap - usage.spent;

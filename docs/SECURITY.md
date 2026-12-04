@@ -13,7 +13,7 @@ legitimacy.
 | Request reused on another chain or another deployment | Domain binds `chainId` and `verifyingContract`; `chainId` is also in the message |
 | Request paid by the wrong party | Optional `payer` binding, enforced on-chain |
 | Prompt-injected or compromised agent redirects funds | Agent can only submit requests the recipient signed. Redirecting invalidates the signature |
-| Agent overspends or runs forever | Per-payment cap, rolling 24h cap, expiry (max 30 days), instant `revokeAgent`, exact-amount allowance ceiling |
+| Agent overspends or runs forever | Per-payment cap, 24-hour cap (fixed window from the first spend), expiry (max 30 days), instant `revokeAgent`, exact-amount allowance ceiling |
 | Agent pays an unknown recipient | Optional registered-recipients-only policy |
 | Fee-on-transfer or odd tokens | Recipient balance delta must equal the amount, otherwise revert |
 | Reentrancy | `ReentrancyGuard`, nonce consumed before the token call |

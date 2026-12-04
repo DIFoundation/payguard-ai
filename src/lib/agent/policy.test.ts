@@ -75,7 +75,7 @@ describe("previewAgentPayment (mirrors settleAsAgent)", () => {
     expect(r).toMatchObject({ ok: false, reason: "RecipientNotRegistered" });
   });
 
-  it("enforces the rolling daily cap and resets after 24h", () => {
+  it("enforces the 24h cap (fixed window from the first spend) and resets after 24h", () => {
     const used: AgentUsage = { windowStart: NOW - 3_600n, spent: 100n * ONE };
     expect(preview({ usage: used, amount: 51n * ONE })).toMatchObject({
       ok: false,

@@ -27,7 +27,7 @@ const ITEMS = [
   {
     icon: <Bot className="h-5 w-5" />,
     title: "5. Agent mode",
-    body: "An owner can grant an AI agent a permission instead of a key: one token, a per-payment cap, a rolling 24-hour cap, an expiry of at most 30 days, and optionally registered recipients only. The agent can only pay requests the recipient already signed. Above its cap it must ask the owner, and the owner can revoke it at any moment.",
+    body: "An owner can grant an AI agent a permission instead of a key: one token, a per-payment cap, a 24-hour spending cap (a fixed window that starts at the first spend), an expiry of at most 30 days, and optionally registered recipients only. The agent can only pay requests the recipient already signed. Above its cap it must ask the owner, and the owner can revoke it at any moment.",
   },
   {
     icon: <ScrollText className="h-5 w-5" />,

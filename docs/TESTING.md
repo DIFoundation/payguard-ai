@@ -52,10 +52,52 @@ pnpm smoke                       # live end-to-end test against deployed contrac
 
 ## Live smoke test (`pnpm smoke`)
 
-`scripts/smoke-test.mjs` runs 18 steps against deployed contracts, using its own self-contained ABI (so it also
-confirms the deployed contract matches the app's ABI). It asserts every expected rejection by exact error name and
-writes `docs/LIVE_TRANSACTIONS.md`. It has been verified end to end against a local Foundry node; run it on Aevum to
-produce the public proof. It needs one wallet (`PAYER_KEY`) holding about 2 tUSD8 and a little gas. It generates and funds its own recipient and agent wallets, and the recipient returns the tokens at the end, so the run costs nothing net. Use a throwaway testnet key; see `scripts/smoke.env.example`.
+`scripts/smoke-test.mjs` is an end-to-end proof against the **deployed** contracts. Each feature is a scenario in
+`scripts/smoke/`, built on a shared toolkit (`lib.mjs`), so a new feature is one new file plus one line in the
+`SCENARIOS` list. It uses its own self-contained ABIs, so it also confirms the deployed contracts match what the app
+expects. Every expected rejection is asserted by its **exact error name** (and, for the inbox, the exact rejection
+reason), and rejected transactions are mined so the reverts are visible on the explorer.
+
+| Scenario | What it proves |
+|---|---|
+| `settlement` | Signed request settles; replay, tampered amount, tampered recipient and expired requests are rejected; exact-amount approval |
+| `agent` | Agent pays inside its policy; is blocked above its cap; a compromised agent cannot redirect funds; revocation takes effect |
+| `inbox` | A recipient publishes; the payer discovers the request through the event log with every field intact and pays it; an agent pays an invoice it read from the inbox and is blocked on one above its cap; the owner pays the escalated one; cancelling a published request; status read from the chain (open, paid, cancelled); every invalid publish is rejected with its exact reason (not the signer, expired, altered, wrong chain, too long, already paid, cancelled); a public request never appears in an addressed inbox |
+
+The inbox scenario also **measures** the gas a publish uses and the largest `eth_getLogs` window the RPC accepts.
+
+```bash
+pnpm smoke                    # all scenarios (inbox runs when INBOX is set)
+pnpm smoke --only inbox       # just one, e.g. to prove the inbox without repeating the rest
+pnpm smoke --skip agent       # everything except one
+pnpm smoke --list             # show the scenarios
+```
+
+A partial run writes `docs/LIVE_TRANSACTIONS_<scenarios>.md`, so it can never overwrite the full proof report.
+
+**Budget.** One wallet (`PAYER_KEY`) with about 3 tUSD8 and a little gas. It generates and funds its own recipient and
+agent wallets, and the recipient returns the tokens after every scenario, so the run costs nothing net. Verified on a
+local chain with exactly 5 tUSD8 and 1 native token: tokens ended at 5, the allowance at 0. Use a throwaway testnet key;
+see `scripts/smoke.env.example`.
+
+The test **can fail**: for example, an inbox wired to a different settlement contract makes it exit with code 1.
+
+## Final audit (`node scripts/final-check.mjs`)
+
+One command that audits the **local** repository (not GitHub) before you submit:
+
+- **git:** uncommitted changes, commits not pushed, tracked `.env` files or build output, the pinned OpenZeppelin submodule
+- **config:** required environment variables, valid addresses, a retired `AI_MODEL`, and that `.env.example` documents every variable the code reads
+- **addresses:** the deployed addresses in `.env.local` appear in the README and `docs/DEPLOYED.md`
+- **abi:** the frontend ABIs match the compiled contracts
+- **quality gates:** `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`, `forge build`, `forge test`
+- **docs:** documented test counts equal the real counts, no "rolling window" wording, no retired model, relative links resolve, required files exist
+- **proof:** `docs/LIVE_TRANSACTIONS.md` is real, passed, and covers the inbox
+- **hygiene:** no private or API keys in source, no stray temp folders
+
+`--quick` runs the static checks only. `--skip-build` runs everything but `pnpm build`. It exits 1 on any FAIL, and WARN means
+"look at this before submitting". Verified by injecting problems (a missing variable, ABI drift, a leaked key, a placeholder
+proof report, stale counts) and confirming each is caught.
 
 ## Manual checks before a demo
 

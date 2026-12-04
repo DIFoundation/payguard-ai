@@ -40,7 +40,7 @@ const STEPS = [
 
 const CONTROLS = [
   { icon: <BadgeCheck className="h-4 w-4" />, label: "Pays only requests the recipient signed" },
-  { icon: <Gauge className="h-4 w-4" />, label: "Per-payment cap and rolling 24-hour cap" },
+  { icon: <Gauge className="h-4 w-4" />, label: "Per-payment cap and a 24-hour spending cap" },
   { icon: <Timer className="h-4 w-4" />, label: "Expiring permission, 30 days at most" },
   { icon: <Ban className="h-4 w-4" />, label: "Instant revoke, enforced in the same block" },
   { icon: <Wallet className="h-4 w-4" />, label: "No custody: the contract never holds funds" },

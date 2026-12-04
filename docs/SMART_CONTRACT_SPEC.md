@@ -38,7 +38,7 @@ signed field invalidates the signature, so the transfer reverts on-chain.
 ### Checks, in order
 
 `settleAsAgent`: active policy → not expired → token allowed → `amount <= perTxCap` → registered recipient
-(if required) → request checks → rolling 24h cap.
+(if required) → request checks → 24-hour cap.
 
 Request checks (shared): non-zero recipient and token, non-zero amount, recipient is not the payer → chain matches
 `block.chainid` → not expired → payer matches (if bound) → nonce unused → valid recipient signature.
@@ -49,7 +49,7 @@ Request checks (shared): non-zero recipient and token, non-zero amount, recipien
 - **Exact accounting:** the recipient's balance change must equal `amount`, otherwise `TransferAmountMismatch` (blocks fee-on-transfer tokens).
 - **Least privilege:** an agent can only pay requests the recipient already signed, only one token, only within caps, only until expiry. An agent can never approve tokens.
 - **Allowance is a ceiling:** the owner's ERC-20 allowance bounds total exposure. The policy is the real control.
-- **Rolling window:** the 24h cap is a fixed window starting at the first spend. Adjacent windows could allow up to 2x the cap around a boundary.
+- **24-hour window:** the 24h cap is a fixed window starting at the first spend. Adjacent windows could allow up to 2x the cap around a boundary.
 
 ### Events and errors
 

@@ -17,7 +17,7 @@ large allowance and hope.
 2. **On-chain enforcement.** `PayGuardSettlement` re-verifies that signature in the transaction and settles only
    the exact request. Any altered field reverts. Single-use nonces stop replays, and recipients can cancel.
 3. **Agent mode.** An owner grants an agent a scoped, expiring, revocable on-chain policy: one token,
-   per-payment cap, rolling 24h cap, optional registered-recipients-only. Above the cap the agent must ask the
+   per-payment cap, 24-hour cap (a fixed window that starts at the first spend), optional registered-recipients-only. Above the cap the agent must ask the
    human. A prompt-injected agent still cannot redirect funds, because it can only submit requests the recipient
    signed.
 4. **Deterministic risk engine** with explainable findings. AI drafts and explains; it never decides risk.

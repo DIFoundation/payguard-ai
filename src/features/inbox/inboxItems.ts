@@ -136,7 +136,7 @@ export function groupByTrust(
   };
 }
 
-/** Mirror of the contract's rolling window: spending starts a fresh window once 24h have passed. */
+/** Mirror of the contract's 24h window: a fresh window starts at the first spend after the previous one has run for 24h. */
 export function applySpend(usage: AgentUsage, amount: bigint, nowSec: bigint): AgentUsage {
   if (nowSec >= usage.windowStart + WINDOW_SECONDS) return { windowStart: nowSec, spent: amount };
   return { windowStart: usage.windowStart, spent: usage.spent + amount };
