@@ -94,7 +94,7 @@ flowchart TD
 |---|---|
 | PayGuardSettlement | `0x76B28d8A0e95dBF90eDE0cB4C709e6dE30b761C0` |
 | PayGuardRegistry | `0x94766448920032f9Cb892e277731F77164512B66` |
-| PayGuardInbox (optional) | *not deployed yet*: see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). The app hides inbox features until `NEXT_PUBLIC_PAYGUARD_INBOX` is set. |
+| PayGuardInbox (optional) | `0xD37Db41321b28b6B30712D514FA533DaCee36ee2` |
 | tUSD8 (existing token) | `0x456569838f1d43009A91ebA4263147Afd7233483` |
 
 Explorer: https://explorer-test.qday.info. Deploy transactions and source-verification steps are in

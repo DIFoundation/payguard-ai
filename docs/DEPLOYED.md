@@ -7,7 +7,7 @@
 | PayGuardInbox (optional) | `0xD37Db41321b28b6B30712D514FA533DaCee36ee2` | `0xe6c51f6e8d60b622af9ac34133694c6904eab7f0e91b21a1eff6b276f355e3d5` |
 | tUSD8 (existing token) | `0x456569838f1d43009A91ebA4263147Afd7233483` | — |
 
-Both deploy transactions landed in block 4245204. Explorer: https://explorer-test.qday.info
+PayGuardRegistry and PayGuardSettlement deploy transactions landed in block 4245204, while PayGuardInbox landed in block 4704390. Explorer: https://explorer-test.qday.info
 
 ## Frontend configuration
 
@@ -34,6 +34,11 @@ forge verify-contract 0x76B28d8A0e95dBF90eDE0cB4C709e6dE30b761C0 \
 
 forge verify-contract 0x94766448920032f9Cb892e277731F77164512B66 \
   src/PayGuardRegistry.sol:PayGuardRegistry \
+  --chain-id 44005 --compiler-version 0.8.28 --evm-version paris --num-of-optimizations 200 \
+  --verifier blockscout --verifier-url https://explorer-test.qday.info/api/
+
+forge verify-contract 0xD37Db41321b28b6B30712D514FA533DaCee36ee2 \
+  src/PayGuardInbox.sol:PayGuardInbox \
   --chain-id 44005 --compiler-version 0.8.28 --evm-version paris --num-of-optimizations 200 \
   --verifier blockscout --verifier-url https://explorer-test.qday.info/api/
 ```
