@@ -19,7 +19,7 @@ tools either warn in a UI (which can be bypassed) or hand an agent a key or a la
 |---|---|
 | **Verified Payment Requests** | The recipient signs an EIP-712 request binding recipient, payer, chain, token, amount, reference, purpose, expiry and a single-use nonce. |
 | **On-chain enforcement** | `PayGuardSettlement` re-verifies that signature inside the transaction. Change any field and the payment reverts. This is not a UI warning. |
-| **Agent mode** | An owner grants an agent a scoped permission: one token, a per-payment cap, a rolling 24h cap, an expiry (max 30 days), optional registered-recipients-only, and instant revocation. Above the cap the agent must ask the human. |
+| **Agent mode** | An owner grants an agent a scoped permission: one token, a per-payment cap, a fixed 24-hour cap starting from the first spendg, an expiry (max 30 days), optional registered-recipients-only, and instant revocation. Above the cap the agent must ask the human. |
 | **Deterministic risk engine** | A versioned, non-LLM ruleset explains every finding with its evidence and recommended action. AI never decides risk. |
 | **Payment links and QR codes** | The signed request is packed into a ~290-character link. It lives in the URL fragment (never sent to a server). No copy-pasting JSON. |
 | **Inbox delivery (optional)** | A recipient can publish a signed request on-chain. It appears in the payer's New Payment page (if it names a payer), or on an opt-in public board. Unknown senders are collapsed like a spam folder. An agent can then clear the invoices that fit its policy. |
@@ -83,7 +83,7 @@ flowchart TD
   E -- no --> X3["Revert: RecipientNotRegistered"]
   E -- yes --> F{"Recipient signature valid for these exact fields?"}
   F -- no --> X4["Revert: InvalidSignature"]
-  F -- yes --> G{"Within the rolling 24h cap?"}
+  F -- yes --> G{"Within the fixed 24h window?"}
   G -- no --> X5["Revert: ExceedsDailyCap"]
   G -- yes --> OK["transferFrom(owner, recipient). Emit PaymentSettled with the agent address"]
 ```

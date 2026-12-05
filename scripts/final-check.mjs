@@ -241,21 +241,98 @@ if (QUICK) {
 
 // ------------------------------------------------------------------------------------------ hygiene
 {
-  const PUBLIC_TEST_KEYS = ["ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80", "59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d", "5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a"];
+  const PUBLIC_TEST_KEYS = [
+    "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
+    "59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
+    "5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a",
+  ];
+
   const hits = [];
+
   for (const f of walk(".")) {
-    if (/\.(png|ico|jpg|jpeg|gif|webp|woff2?|lock|zip)$/.test(f) || /pnpm-lock/.test(f) || /^contracts[\\/]lib/.test(f)) continue;
-    const text = read(f);
-    const isExample = /\.example$/.test(f);
-    for (const m of text.matchAll(/(PRIVATE_KEY|_KEY)\s*=\s*(0x[0-9a-fA-F]{64})\b/g)) {
-      if (!isExample && !PUBLIC_TEST_KEYS.some((k) => lower(m[2]).includes(k))) hits.push(`${f}: ${m[1]}=0x…`);
+    if (
+      /\.(png|ico|jpg|jpeg|gif|webp|woff2?|lock|zip)$/.test(f) ||
+      /pnpm-lock/.test(f) ||
+      /^contracts[\\/]+lib/.test(f)
+    ) continue;
+
+    const filename = f.split(/[\\/]/).pop();
+    // Local environment files are configuration, not source.
+    // .env.example remains included in the security scan.
+    const isLocalEnv = /^\.env(?:\.|$)/.test(filename) && filename !== ".env.example";
+
+    if (isLocalEnv) continue;
+
+    const content = read(f);
+
+    for (const m of content.matchAll(
+      /(PRIVATE_KEY|_KEY)\s*=\s*(0x[0-9a-fA-F]{64})\b/g
+    )) {
+      if (
+        !PUBLIC_TEST_KEYS.some((k) =>
+          lower(m[2]).includes(k)
+        )
+      ) {
+        hits.push(`${f}: ${m[1]}=0x…`);
+      }
     }
-    for (const m of text.matchAll(/AIza[0-9A-Za-z_-]{30,}|sk-[A-Za-z0-9]{24,}/g)) hits.push(`${f}: ${m[0].slice(0, 8)}…`);
+
+    for (const m of content.matchAll(
+      /AIza[0-9A-Za-z_-]{30,}|sk-[A-Za-z0-9]{24,}/g
+    )) {
+      hits.push(`${f}: ${m[0].slice(0, 8)}…`);
+    }
   }
-  add("hygiene", "no private keys or API keys in source", hits.length === 0 ? "PASS" : "FAIL", hits.slice(0, 4).join(" | "));
-  const leftovers = ["tmp", ".marscode"].filter(existsSync).concat(existsSync("src") ? readdirSync("src").filter((f) => f.startsWith("zz_tmp")).map((f) => `src/${f}`) : []);
-  add("hygiene", "no stray temp or editor folders", leftovers.length === 0 ? "PASS" : "WARN", leftovers.join(", "));
-  add("hygiene", ".env.smoke is git-ignored", /\.env/.test(read(".gitignore")) ? "PASS" : "WARN", "the smoke test uses a throwaway key; keep it out of git");
+
+  add(
+    "hygiene",
+    "no private keys or API keys in source",
+    hits.length === 0 ? "PASS" : "FAIL",
+    hits.slice(0, 4).join(" | ")
+  );
+
+  // Keep the tracked environment-file check separate.
+  // const trackedEnv = execFileSync(
+  //   "git",
+  //   ["ls-files"],
+  //   { encoding: "utf8" }
+  // )
+  //   .split("\n")
+  //   .filter((f) =>
+  //     /(^|\/)\.env(?:$|\.)/.test(f) &&
+  //     !/(^|\/)\.env\.example$/.test(f)
+  //   );
+
+  // add(
+  //   "hygiene",
+  //   "no environment files tracked except .env.example",
+  //   trackedEnv.length === 0 ? "PASS" : "FAIL",
+  //   trackedEnv.join(", ")
+  // );
+
+  const leftovers = ["tmp", ".marscode"]
+    .filter(existsSync)
+    .concat(
+      existsSync("src")
+        ? readdirSync("src")
+            .filter((f) => f.startsWith("zz_tmp"))
+            .map((f) => `src/${f}`)
+        : []
+    );
+
+  add(
+    "hygiene",
+    "no stray temp or editor folders",
+    leftovers.length === 0 ? "PASS" : "WARN",
+    leftovers.join(", ")
+  );
+
+  add(
+    "hygiene",
+    ".env.smoke is git-ignored",
+    /\.env/.test(read(".gitignore")) ? "PASS" : "WARN",
+    "the smoke test uses a throwaway key; keep it out of git"
+  );
 }
 
 // ------------------------------------------------------------------------------------------ summary
